@@ -37,11 +37,11 @@
   const CONFIDENCE = { guess: 'Just guessing', fairly: 'Fairly sure', certain: 'Certain' };
   // "I'm stuck" buttons under the tutor's latest reply. Each sends a short request; the server's tutoring rules keep it from revealing answers.
   const HINTS = [
-    { id: 'hint', icon: '💡', label: 'Give me a hint', text: '💡 Can I have a hint? Just a small nudge, please.' },
-    { id: 'bigger', icon: '🔎', label: 'A bigger hint', text: '🔎 I\'m still stuck. Can I have a bigger hint?' },
-    { id: 'example', icon: '🧩', label: 'Show a similar example', text: '🧩 Can you show me a similar example worked out, with different numbers or content?' },
-    { id: 'different', icon: '🔄', label: 'Explain it differently', text: '🔄 Can you explain that a different way, maybe with an analogy or a picture in words?' },
-    { id: 'check', icon: '🗣', label: 'Check my understanding', text: '🗣 Can you check my understanding? Ask me to explain the idea back in my own words, then tell me what I got right and what to fix.' }
+    { id: 'hint', icon: '💡', label: 'Hint', text: '💡 Can I have a hint? Just a small nudge, please.' },
+    { id: 'bigger', icon: '🔎', label: 'Bigger hint', text: '🔎 I\'m still stuck. Can I have a bigger hint?' },
+    { id: 'example', icon: '🧩', label: 'Example', text: '🧩 Can you show me a similar example worked out, with different numbers or content?' },
+    { id: 'different', icon: '🔄', label: 'Explain differently', text: '🔄 Can you explain that a different way, maybe with an analogy or a picture in words?' },
+    { id: 'check', icon: '🗣', label: 'Check me', text: '🗣 Can you check my understanding? Ask me to explain the idea back in my own words, then tell me what I got right and what to fix.' }
   ];
   // Lessons are earned: a real back-and-forth with the tutor, then a passed lesson quiz.
   const MIN_LESSON_EXCHANGES = 6, READY_EXCHANGES = 4, PASS_RATIO = 0.7;
@@ -487,7 +487,7 @@
 
   // ---------- Sidebar ----------
   function chatRow(chat, href, active) {
-    return `<div class="sb-chat${active ? ' active' : ''}"><a href="${href}" title="${esc(chat.title)}">${chat.lessonId ? '<span class="sb-chat-tag">Lesson</span>' : ''}${esc(chat.title)}</a>
+    return `<div class="sb-chat${active ? ' active' : ''}"><a href="${href}" title="${esc(chat.title)}">${chat.lessonId && !/^Lesson \d/.test(chat.title) ? '<span class="sb-chat-tag">Lesson</span>' : ''}${esc(chat.title)}</a>
       <button type="button" class="sb-icon" data-action="rename-chat" data-id="${chat.id}" aria-label="Rename conversation" title="Rename">✎</button>
       <button type="button" class="sb-icon danger" data-action="delete-chat" data-id="${chat.id}" aria-label="Delete conversation" title="Delete">×</button></div>`;
   }
@@ -594,6 +594,13 @@
   }
 
   // ---------- Chat ----------
+  // Small line icons for the compact message toolbar.
+  const ICON = {
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>',
+    speak: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg>'
+  };
   function messageHtml(m) {
     const role = m.role === 'assistant' ? 'assistant' : 'user';
     const files = (m.attachments || []).map((f) => `<div class="message-attachment">${f.type?.startsWith('image/') && f.data ? `<img src="${f.data}" alt="${esc(f.name)}">` : `<span class="file-icon">▧</span><span>${esc(f.name)}</span>`}</div>`).join('');
@@ -601,7 +608,7 @@
     return `<article class="message-row ${role}"><div class="message-avatar" aria-hidden="true">${role === 'assistant' ? 'E' : 'You'}</div>
       <div class="message-content"><div class="message-author">${role === 'assistant' ? 'EduCator' : 'You'}</div><div class="message-bubble">${body}${files}</div>
       ${role === 'assistant' && m.error ? '<div class="message-actions"><button type="button" class="retry-button" data-action="retry-message">↻ Try again</button></div>' : ''}
-      ${role === 'assistant' && !m.error ? `<div class="message-actions"><button type="button" data-action="copy-answer">Copy answer</button>${'speechSynthesis' in window ? '<button type="button" class="listen-button" data-action="listen">🔊 Listen</button>' : ''}</div>` : ''}</div></article>`;
+      ${role === 'assistant' && !m.error ? `<div class="message-actions"><button type="button" data-action="copy-answer" title="Copy" aria-label="Copy answer">${ICON.copy}</button>${'speechSynthesis' in window ? `<button type="button" class="listen-button" data-action="listen" title="Read aloud" aria-label="Read aloud">${ICON.speak}</button>` : ''}</div>` : ''}</div></article>`;
   }
   function appendMessage(m, { animate = true } = {}) {
     const box = $('#messages'); if (!box) return;
@@ -622,7 +629,7 @@
     const last = chat.messages[chat.messages.length - 1];
     if (busy || !last || last.role !== 'assistant' || last.error) return;
     const rows = box.querySelectorAll('.message-row.assistant'); const row = rows[rows.length - 1]; if (!row) return;
-    row.querySelector('.message-content').insertAdjacentHTML('beforeend', `<div class="hint-bar" role="group" aria-label="Need more help?"><span class="hint-label">Stuck?</span>${HINTS.map((h) => `<button type="button" class="hint-chip" data-action="hint" data-id="${h.id}"><span aria-hidden="true">${h.icon}</span>${h.label}</button>`).join('')}</div>`);
+    row.querySelector('.message-content').insertAdjacentHTML('beforeend', `<div class="hint-bar" role="group" aria-label="Need more help?"><span class="hint-label">Stuck?</span>${HINTS.map((h) => `<button type="button" class="hint-chip" data-action="hint" data-id="${h.id}">${h.label}</button>`).join('')}</div>`);
   }
 
   // ---------- Read aloud (speech synthesis) ----------
@@ -646,7 +653,7 @@
   function stopSpeech() {
     if (!('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
-    if (speaking?.button) { speaking.button.textContent = '🔊 Listen'; speaking.button.classList.remove('speaking'); }
+    if (speaking?.button) { speaking.button.innerHTML = ICON.speak; speaking.button.title = 'Read aloud'; speaking.button.classList.remove('speaking'); }
     speaking = null;
   }
   function toggleSpeech(markdown, button) {
@@ -654,7 +661,7 @@
     // Chrome stops long utterances partway, so speak sentence-sized chunks in a queue.
     const chunks = speechText(markdown).match(/[^.!?]+[.!?]*\s*/g) || [];
     if (!chunks.length) return;
-    speaking = { button }; button.textContent = '■ Stop'; button.classList.add('speaking');
+    speaking = { button }; button.innerHTML = ICON.stop; button.title = 'Stop reading'; button.classList.add('speaking');
     chunks.forEach((chunk, i) => {
       const u = new SpeechSynthesisUtterance(chunk.trim()); u.rate = 1; u.lang = navigator.language || 'en-US';
       if (i === chunks.length - 1) u.onend = () => { if (speaking?.button === button) stopSpeech(); };
@@ -815,7 +822,7 @@
     box.querySelectorAll('.user-actions').forEach((x) => x.remove());
     if (busy) return;
     const rows = box.querySelectorAll('.message-row.user'), row = rows[rows.length - 1]; if (!row) return;
-    row.querySelector('.message-content').insertAdjacentHTML('beforeend', '<div class="message-actions user-actions"><button type="button" data-action="edit-last" title="Edit and resend this question">✎ Edit</button></div>');
+    row.querySelector('.message-content').insertAdjacentHTML('beforeend', `<div class="message-actions user-actions"><button type="button" data-action="edit-last" title="Edit and resend" aria-label="Edit and resend this question">${ICON.edit}</button></div>`);
   }
 
   async function sendMessage(chat, text, attachments = [], { resend = false } = {}) {
@@ -2501,7 +2508,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
           <label class="pref"><span><strong>💡 How your tutor explains</strong><small>Applies to every chat and lesson.</small></span>
             <select id="prefStyle">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${explainStyle() === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
           <label class="pref"><span><strong>Aa Chat font</strong><small>“Extra clear” is easiest to read.</small></span>
-            <select id="prefFont">${[['rounded', 'Rounded'], ['sans', 'Modern'], ['serif', 'Bookish'], ['readable', 'Extra clear']].map(([k, v]) => `<option value="${k}"${(localStorage.getItem(KEYS.font) || 'rounded') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+            <select id="prefFont">${[['sans', 'Modern'], ['rounded', 'Rounded'], ['serif', 'Bookish'], ['readable', 'Extra clear']].map(([k, v]) => `<option value="${k}"${(localStorage.getItem(KEYS.font) || 'sans') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         </div></section>
       ${local ? `<section class="account-card"><h2>Change password</h2>
         <form class="auth-form" id="changePwForm">
@@ -2534,7 +2541,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     </div>`;
     $('#importFile').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importData(f); });
     $('#prefStyle').addEventListener('change', (e) => { markUsed('style'); try { localStorage.setItem(KEYS.style, e.target.value); } catch {} toast(`Your tutor will now explain things: ${STYLES[e.target.value].toLowerCase()}.`); });
-    $('#prefFont').addEventListener('change', (e) => { applyFont(e.target.value); toast('Chat font updated.'); });
+    $('#prefFont').addEventListener('change', (e) => { try { localStorage.setItem('educator.fontChosen.v1', '1'); } catch {} applyFont(e.target.value); toast('Chat font updated.'); });
     if (!local) return;
     const verify = async (pwInput, errEl) => {
       const ok = await checkPassword(pwInput.value, (savedProfiles().find((x) => x.id === account.id) || {}).pw);
@@ -2765,7 +2772,8 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   const AUTO_CREATED = ['Math & Numbers', 'Science & Nature', 'Writing & Language', 'History & Society'];
   const unused = (nb) => AUTO_CREATED.includes(nb.name) && !nb.goal && !nb.struggles && !nb.plan && !nb.quizzes.length && !chats.some((c) => c.notebookId === nb.id);
   if (notebooks.some(unused)) { notebooks = notebooks.filter((nb) => !unused(nb)); save(); }
-  applyFont(localStorage.getItem(KEYS.font) || 'rounded');
+  // A clean sans-serif by default; a font the learner picked in Preferences is kept.
+  applyFont(localStorage.getItem('educator.fontChosen.v1') ? localStorage.getItem(KEYS.font) || 'sans' : 'sans');
   if (!account) { showLogin(); track('sign_in_shown'); return; }
   if (account.justSignedIn) { track(account.justSignedIn.isNew ? 'signed_up' : 'signed_in', { method: account.justSignedIn.method }); delete account.justSignedIn; try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {} }
   renderAccountChip();

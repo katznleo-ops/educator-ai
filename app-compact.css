@@ -1,0 +1,255 @@
+/* EduCator compact theme: a calmer, denser, more grown-up layer on top of app.css.
+   Smaller type, lighter headings, slim pill buttons, a tighter sidebar and dashboard.
+   Loaded after app.css; remove the <link> to go back to the original look. */
+
+:root{
+  --display:'DM Sans',system-ui,sans-serif;
+  --radius:12px;--shadow:0 1px 2px #1d1c250a;--shadow-lg:0 6px 16px #1d1c2510;
+  --ink:#1f1f24;--ink-2:#3c3c44;--muted:#6b6b76;--line:#e8e7ee;--line-2:#dcdbe4;--bg:#fbfbfc;
+}
+body{font-size:14px;line-height:1.5}
+
+/* ---------- Headings: lighter weight, normal tracking ---------- */
+.page-hero h1,.nb-hero h1,.section-head h2,.section-title,.card-head h3,.nb-card h3,.nb-intro-copy h3,.lesson-banner strong,.chat-empty h2,
+.form h3,.stat strong,.next-up h3,.lesson h3,.quiz-question,.feedback strong,.dialog-card h2,.nb-step strong,.wizard-step h3,.recommend strong,
+.assess-head strong,.profile-level,.coach-copy h3,.streak-copy strong,.outcome strong,.before-after strong,.next-step strong,.warmup-card h3,
+.upload-zone strong,.rep-head h2,.rep-stats strong,.auth-card h1,.account-card h2,.sb-nb-meta strong,.lesson-check,.fc-face .md{font-weight:650;letter-spacing:-.2px}
+.page-hero h1,.nb-hero h1{font-size:26px;line-height:1.2;margin:4px 0 6px;letter-spacing:-.5px}
+.home .page-hero h1{font-size:34px;letter-spacing:-.8px;line-height:1.15}
+.page-hero h1 em,.nb-hero h1 em{color:var(--accent)}
+.lead{font-size:14px;line-height:1.55}
+.eyebrow{font-size:10.5px;letter-spacing:.08em;font-weight:600}
+.section-head h2,.section-title{font-size:17px}
+.section-head{margin-bottom:12px}
+.section-head p{font-size:13px}
+.card-head h3{font-size:14.5px}
+.nb-card h3{font-size:15px}
+.next-up h3,.coach-copy h3{font-size:15.5px;line-height:1.35}
+.lesson h3{font-size:15px;margin:4px 0}
+.quiz-question{font-size:16px}
+.chat-empty h2{font-size:20px}
+.form h3,.wizard-step h3{font-size:17px}
+.dialog-card h2{font-size:18px}
+.auth-card h1{font-size:22px}
+.account-card h2{font-size:15px}
+.rep-head h2{font-size:22px}
+
+/* ---------- Buttons: slim pills ---------- */
+.btn{min-height:32px;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;gap:6px;box-shadow:none}
+.btn-primary{box-shadow:none}
+.btn-primary:hover,.btn-ghost:hover{transform:none}
+.btn-lg{min-height:36px;padding:8px 18px;font-size:13.5px;border-radius:999px}
+.btn-sm{min-height:28px;padding:4px 11px;font-size:12.5px}
+.btn-ghost{border-color:var(--line-2)}
+.btn-glow{box-shadow:none!important;animation:none!important}
+.icon-button{width:34px;height:34px;border-radius:999px;font-size:18px}
+.link-button{font-size:12.5px}
+
+/* ---------- Shell ---------- */
+.sidebar{width:248px;flex-basis:248px;background:#f6f6f8;border-right-color:#ececf1}
+body.sb-collapsed .sidebar{margin-left:-249px}
+.sidebar-top{padding:14px 14px 6px}
+.brand{font-size:17px;font-weight:700;letter-spacing:-.4px}
+.brand-mark{width:26px;height:26px;border-radius:8px;font-size:14px;transform:none}
+.sidebar-body{padding:4px 10px 10px}
+.sb-new{padding:7px 10px;margin:4px 0;border-radius:999px;font-size:13px;font-weight:600;box-shadow:none}
+.plus-icon{width:20px;height:20px;border-radius:999px;font-size:14px;margin-right:8px}
+.sb-heading{margin:16px 6px 4px;font-size:10.5px}
+.sb-link{font-size:12px}
+.sb-empty{font-size:12.5px;margin:2px 8px}
+.sb-notebook{padding:5px 8px;border-radius:999px;font-size:13px;font-weight:500;gap:8px}
+.sb-notebook .nb-icon{width:22px;height:22px;border-radius:7px;font-size:13px}
+.sb-nb-pct{font-size:11px;padding:1px 7px}
+.sb-search{margin:2px 0 4px}
+.sb-search input{font-size:13px}
+.sb-chat{border-radius:999px}
+.sb-chat a,.sb-chat-link{font-size:13px}
+.sb-back{font-size:12.5px}
+.sb-nb-card{padding:9px 10px;border-radius:12px;gap:4px 10px;margin-bottom:8px}
+.sb-nb-card .nb-icon.lg{width:32px;height:32px;border-radius:9px;font-size:17px}
+.sb-nb-meta strong{font-size:13.5px}
+.sb-nb-meta small{font-size:11.5px}
+.sb-tabs{gap:1px;margin-bottom:8px}
+.sb-tab{padding:6px 10px;gap:9px;border-radius:999px;font-size:13px;font-weight:500}
+.sb-tab.active{font-weight:600}
+.sb-badge{font-size:10.5px}
+.sb-settings{margin:4px 2px 0;padding:6px 10px;border-radius:999px;font-size:13px;font-weight:500}
+.sb-extra{margin-top:10px}
+.sidebar-bottom{padding:8px 10px 10px}
+.account-chip{padding:7px 9px;border-radius:12px;gap:8px}
+.account-chip .avatar{width:28px;height:28px;font-size:13px}
+.account-meta strong{font-size:13px}
+.account-meta small{font-size:11px}
+
+.topbar{height:50px;flex-basis:50px;padding:0 18px;gap:8px;background:#fffffff2}
+.crumbs{font-size:13px}
+.crumbs span{font-weight:600}
+.sb-toggle,.pref-link{width:32px;height:32px}
+.pref-link{font-size:16px}
+
+/* ---------- Pages ---------- */
+.page{width:min(920px,calc(100% - 40px));padding:24px 0 48px}
+.page-hero{margin-bottom:16px}
+.card{padding:14px 16px;border-radius:12px;box-shadow:none;border-color:var(--line)}
+.home-section{margin-top:32px}
+
+/* Home */
+.topic-grid{gap:8px;margin-bottom:16px}
+.topic-card{min-height:0;padding:11px 12px;border-radius:12px;flex-direction:row;align-items:center;gap:10px}
+.topic-emoji{width:26px;height:26px;margin:0;border-radius:8px;font-size:14px;flex:0 0 26px}
+.topic-title{font-size:13px;font-weight:600}
+.topic-caption{display:none}
+.topic-cta{display:none}
+.composer{border-radius:20px;padding:10px 12px 8px;box-shadow:0 1px 3px #1d1c2510}
+.composer-big textarea{min-height:44px;font-size:15px}
+.composer textarea{font-size:14.5px}
+.composer-tools{margin-top:4px;gap:8px}
+.composer-attach,.composer-mic{height:28px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500}
+.composer-hint{font-size:11.5px}
+.send-button{flex-basis:32px;width:32px;height:32px;border-radius:999px;font-size:16px;box-shadow:none}
+.starter-row{gap:6px}
+.starter{padding:5px 11px;font-size:12.5px;font-weight:500;gap:6px}
+.nb-grid{gap:10px}
+.nb-card{padding:13px 14px;border-radius:12px;gap:4px}
+.nb-card p{font-size:12.5px}
+.nb-card-stats,.nb-card-when{font-size:11.5px}
+.nb-card .nb-icon.lg{width:30px;height:30px;border-radius:9px;font-size:16px}
+.nb-intro{gap:8px}
+.nb-step{padding:12px 14px;border-radius:12px}
+.nb-step strong{font-size:13.5px}
+.nb-step small{font-size:12px}
+.streak-card.streak-banner{margin-bottom:16px;padding:8px 14px;border-radius:12px}
+.streak-banner .streak-flame{font-size:16px}
+.streak-banner .streak-copy strong{font-size:13px}
+.streak-copy small{font-size:12px}
+.week-dots{gap:4px}
+.week-dots .wd{font-size:9.5px}
+
+/* Notebook overview */
+.nb-hero{gap:12px;margin-bottom:14px;align-items:center}
+.nb-icon.xl{width:44px;height:44px;border-radius:12px;font-size:22px;box-shadow:none;border:1px solid var(--line)}
+.nb-hero .chips,.nb-hero .tag-row{gap:6px}
+.stat-grid{gap:8px;margin-bottom:12px}
+.stat{padding:10px 12px;border-radius:12px;gap:2px}
+.stat>span{font-size:11.5px;font-weight:600}
+.stat strong{font-size:19px}
+.stat strong small{font-size:12.5px}
+.stat strong.stat-text{font-size:14px}
+.stat em{font-size:11.5px}
+.coach-card{border-radius:14px;box-shadow:none;margin-bottom:12px}
+.coach-main{padding:12px 14px;gap:12px}
+.coach-icon{width:32px;height:32px;border-radius:10px;font-size:15px;flex-basis:32px}
+.coach-copy p{font-size:13px;margin:0}
+.coach-more{padding:4px 14px 10px}
+.coach-more-label{font-size:10px;margin:6px 0 2px}
+.next-step,.coach-alt{padding:7px 0;gap:10px}
+.next-step strong{font-size:13px}
+.next-step small,.next-step p{font-size:12px}
+.streak-card{padding:8px 14px;border-radius:12px;margin-bottom:12px}
+.streak-flame{font-size:18px}
+.streak-copy strong{font-size:13.5px}
+.chip{padding:3px 9px;font-size:12px;margin:0 4px 4px 0}
+.profile-level{font-size:14px}
+.tools-grid{gap:8px}
+.tool{padding:9px 10px;border-radius:10px}
+.tool strong{font-size:13px}
+.tool small{font-size:11.5px}
+
+/* Plan + lessons + quizzes */
+.lesson{padding:12px 14px;gap:12px;border-radius:12px;box-shadow:none}
+.lesson-check{flex-basis:28px;width:28px;height:28px;font-size:13px;border-width:1.5px}
+.lesson-meta{font-size:11.5px;gap:8px}
+.lesson p{font-size:13px}
+.lesson-objectives li,.objectives li{font-size:12.5px}
+.choice{padding:9px 12px;border-radius:10px;font-size:14px;gap:10px;border-width:1px}
+.choice-key{flex-basis:24px;width:24px;height:24px;border-radius:7px;font-size:12px}
+.feedback strong{font-size:14.5px}
+.field label,.field legend{font-size:13px;font-weight:600}
+.field input:not([type=radio]):not([type=checkbox]),.field textarea,.field select{padding:8px 11px;border-radius:9px;font-size:13.5px}
+.pill span{padding:5px 11px;font-size:12.5px;font-weight:500}
+.pills{gap:6px}
+.next-up h3{margin:4px 0}
+.next-up p{font-size:13px}
+.adapt-banner{padding:10px 12px;border-radius:12px;font-size:13px}
+.lesson-banner{padding:9px max(20px,calc((100% - 760px)/2))}
+.lesson-banner strong{font-size:14px}
+.lesson-meter small{font-size:12px}
+.lesson-meter{margin-top:4px}
+
+/* ---------- Chat: Gemini-like ---------- */
+.messages{padding:24px max(20px,calc((100% - 760px)/2)) 16px}
+.message-row{gap:12px;margin-bottom:22px}
+.message-avatar{flex-basis:28px;width:28px;height:28px;border-radius:999px;font-size:12px}
+.message-row.user .message-avatar{display:none}
+.message-author{display:none}
+.message-row.assistant .message-content{padding-top:3px}
+.message-bubble{font-size:15px;line-height:1.7}
+.message-row.user .message-bubble{font-size:14.5px;padding:9px 14px;border-radius:18px}
+.message-actions{display:flex;gap:2px;margin-top:6px}
+.message-actions button{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:14px}
+.message-actions button:hover{background:#f0eff4;color:var(--ink);border:0}
+.message-actions button svg{width:16px;height:16px}
+.message-actions .retry-button{width:auto;padding:0 12px;font-size:12.5px;font-weight:600;border:1px solid var(--line-2)}
+.message-row.user .user-actions{margin-top:2px}
+.hint-bar{gap:5px;margin-top:8px}
+.hint-label{font-size:11.5px;font-weight:600;margin-right:0}
+.hint-chip{padding:3px 10px;font-size:12px;font-weight:500;gap:4px;border-color:var(--line)}
+.hint-chip:hover{transform:none}
+.tip-card{padding:8px 10px;border-radius:12px;gap:10px;font-size:13px;margin-top:8px}
+.tip-icon{font-size:15px}
+.chat-compose-area{padding:8px max(20px,calc((100% - 760px)/2)) 14px}
+.brief{padding:10px 12px;border-radius:12px;font-size:13px}
+
+/* ---------- Dialogs, forms, auth ---------- */
+.dialog-card{padding:20px;border-radius:16px}
+.auth-card{padding:24px 22px;border-radius:18px;max-width:400px}
+.auth-card .lead{font-size:13.5px;margin-bottom:16px}
+.auth-form input,.auth-form select{min-height:38px;padding:7px 12px;border-radius:9px;font-size:14px}
+.auth-form label{font-size:13px}
+.auth-profile{padding:7px 10px;border-radius:12px;font-size:14px}
+.account-card{padding:16px 18px;border-radius:14px;margin-top:12px}
+.pref select{min-height:34px;min-width:180px;border-radius:9px;font-size:13.5px}
+.toast{font-size:13px;padding:9px 16px;border-radius:999px}
+
+@media (max-width:820px){
+  .page-hero h1,.nb-hero h1{font-size:22px}
+  .home .page-hero h1{font-size:26px}
+  .topic-grid{grid-template-columns:1fr 1fr}
+  .message-row.user .message-bubble{font-size:14.5px}
+}
+
+/* Notebook header + stats: tighter still */
+.nb-hero{align-items:flex-start}
+.nb-hero .nb-icon.xl{margin-top:16px}
+.struggles{margin:2px 0 0;font-size:13px}
+.tags{gap:5px;margin-top:8px}
+.tags span{padding:2px 9px;font-size:11.5px;font-weight:500;border-radius:999px}
+.stat-grid{grid-template-columns:repeat(4,1fr)}
+.stat{flex-direction:row;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.stat>span{flex-basis:100%}
+.stat .progress{flex-basis:100%;height:4px;margin-top:4px}
+.sb-chat-tag{font-size:10px;padding:1px 6px}
+.sb-chat a{padding:6px 10px;font-size:13px}
+
+/* Plan, lesson map, quiz list */
+.lesson-actions{gap:6px;align-items:center}
+.quiz-lock{padding:5px 11px;border-radius:999px;font-size:12px}
+.lesson-map{margin-top:12px}
+.lm-node{width:24px;height:24px;font-size:11px;border-width:1.5px}
+.lm-node.current{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.lm-link{width:14px}
+.quiz-list{gap:6px}
+.quiz-row{padding:4px 8px 4px 4px;border-radius:12px;box-shadow:none}
+.quiz-row-main{gap:10px;padding:6px}
+.quiz-row-main strong{font-size:14px;font-weight:600}
+.quiz-row-main small{font-size:12px}
+.quiz-row .score,.quiz-row-main>span:first-child{transform:scale(.85)}
+.quiz-card{padding:18px 20px;border-radius:14px}
+.result-card{padding:20px;border-radius:14px}
+.review-list{gap:8px}
+@media (max-width:820px){
+  .stat-grid{grid-template-columns:1fr 1fr}
+  .nb-hero .nb-icon.xl{width:40px;height:40px;font-size:20px;margin-top:0}
+  .nb-hero{gap:8px}
+  .coach-main .btn{width:100%}
+}
