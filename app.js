@@ -1348,7 +1348,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
   function homeHeadline() {
     if (headlineVisit !== homeVisit) { let i; do { i = Math.floor(Math.random() * HEADLINES.length); } while (i === headlineIdx && HEADLINES.length > 1); headlineIdx = i; headlineVisit = homeVisit; }
     const [a, em, b] = HEADLINES[headlineIdx];
-    return `${esc(a)} <em>${esc(em)}</em>${/^[?.!]/.test(b) ? '' : ' '}${esc(b)}`;
+    return `${esc(a)}<br><em>${esc(em)}</em>${/^[?.!]/.test(b) ? '' : ' '}${esc(b)}`;
   }
   function greeting() {
     const h = new Date().getHours(), part = h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
