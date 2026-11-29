@@ -37,7 +37,9 @@ function send(res,status,body){res.setHeader('X-EduCator-Commit',COMMIT);return 
 // is skipped; when a whole tier is exhausted, the other tier is used rather than failing.
 const GEMINI_BASE='https://generativelanguage.googleapis.com/v1beta';
 const FALLBACK_STATUSES=new Set([404,429,500,503,504]);
-const MAX_MODELS_TRIED=6, CHAIN_TIME_BUDGET_MS=45000;
+const MAX_MODELS_TRIED=6, CHAIN_TIME_BUDGET_MS=200000;
+// A model that hasn't answered in time is treated like a busy one and the next model is tried.
+const ATTEMPT_TIMEOUT_MS={chat:30000,light:60000,deep:90000}, STREAM_IDLE_MS=45000;
 const listEnv=(name,fallback)=>{const v=(process.env[name]||'').trim();return v?v.split(',').map(m=>m.trim().replace(/^models\//,'')).filter(Boolean):fallback};
 const LIGHT_MODELS=()=>listEnv('GEMINI_LIGHT_MODELS',['gemini-3.5-flash-lite','gemini-3.1-flash-lite']);
 const DEEP_MODELS=()=>listEnv('GEMINI_DEEP_MODELS',['gemini-3.8-flash','gemini-3-flash','gemini-2.5-flash']);
@@ -149,7 +151,15 @@ export default async function handler(req,res){
   const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig});
   const textOf=(chunk)=>(chunk?.candidates?.[0]?.content?.parts||[]).filter(part=>!part.thought).map(part=>part.text||'').join('');
   try{
-    const request=(m)=>fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payload});
+    // Each attempt gets a deadline (until the first response for chat, until the whole answer for plans and quizzes).
+    // A request that hangs is cancelled and counts as a 504, so the next model is tried.
+    const deadline=stream?ATTEMPT_TIMEOUT_MS.chat:ATTEMPT_TIMEOUT_MS[tier];
+    let current=null;
+    const request=async(m)=>{
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),deadline),t0=Date.now();current={ctl,timer,t0};
+      try{const r=await fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payload,signal:ctl.signal});if(stream)clearTimeout(timer);return r}
+      catch(error){clearTimeout(timer);console.warn('[educator] model',m,ctl.signal.aborted?`gave no answer within ${deadline/1000}s`:`request failed (${String(error.message||error)})`);return new Response(null,{status:504})}
+    };
     const started=Date.now(),chain=modelChain(tier),tried=new Set();let served='',upstream=null;
     const attempt=async(name)=>{
       tried.add(name);served=resolvedNames[name]||name;upstream=await request(served);
@@ -169,18 +179,23 @@ export default async function handler(req,res){
     res.setHeader('X-EduCator-Model',served);res.setHeader('X-EduCator-Tier',tier);
     if(!upstream.ok){const data=await upstream.json().catch(()=>null);console.error('[educator] provider error',upstream.status,data?.error?.status||'UNKNOWN',data?.error?.message||'');return send(res,502,{error:upstream.status===503||upstream.status===429?'The tutor is very busy right now. Please try again in a moment.':'A response could not be generated right now.'})}
     if(!stream){
-      const data=await upstream.json().catch(()=>null);const answer=textOf(data).trim();
-      if(!answer)return send(res,502,{error:'No answer came back. Please try again.'});return send(res,200,{answer,model:served});
+      const data=await upstream.json().catch(()=>null);clearTimeout(current?.timer);const answer=textOf(data).trim();
+      console.log('[educator] answered',JSON.stringify({model:served,tier,json,ms:Date.now()-started}));
+      if(!answer)return send(res,502,{error:current?.ctl.signal.aborted?'The tutor took too long to answer. Please try again.':'No answer came back. Please try again.'});return send(res,200,{answer,model:served});
     }
     // Streaming: relay Gemini's SSE as newline-delimited JSON ({"t":"text"} lines, then {"done":true}).
     res.setHeader('X-EduCator-Commit',COMMIT);res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');res.setHeader('Cache-Control','no-cache, no-transform');res.setHeader('X-Accel-Buffering','no');res.statusCode=200;
     const reader=upstream.body.getReader();const decoder=new TextDecoder();let buffer='',sent=0;
     const handle=(line)=>{if(!line.startsWith('data:'))return;let chunk;try{chunk=JSON.parse(line.slice(5))}catch{return}const t=textOf(chunk);if(t){sent+=t.length;res.write(JSON.stringify({t})+'\n')}};
+    // If the answer stops arriving for too long, end it with a clear message instead of hanging.
+    let idle=setTimeout(()=>current?.ctl.abort(),STREAM_IDLE_MS);
     try{
-      for(;;){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let nl;while((nl=buffer.indexOf('\n'))>=0){handle(buffer.slice(0,nl).trim());buffer=buffer.slice(nl+1)}}
+      for(;;){const {done,value}=await reader.read();if(done)break;clearTimeout(idle);idle=setTimeout(()=>current?.ctl.abort(),STREAM_IDLE_MS);buffer+=decoder.decode(value,{stream:true});let nl;while((nl=buffer.indexOf('\n'))>=0){handle(buffer.slice(0,nl).trim());buffer=buffer.slice(nl+1)}}
       handle(buffer.trim());
       res.write(JSON.stringify(sent?{done:true,model:served}:{error:'No answer came back. Please try again.'})+'\n');
-    }catch(error){console.error('[educator] stream interrupted',String(error));res.write(JSON.stringify({error:'The answer was interrupted. Please try again.'})+'\n')}
+      console.log('[educator] answered',JSON.stringify({model:served,tier,json:false,ms:Date.now()-started}));
+    }catch(error){console.error('[educator] stream interrupted',served,String(error));res.write(JSON.stringify({error:current?.ctl.signal.aborted?'The answer stalled. Please try again.':'The answer was interrupted. Please try again.'})+'\n')}
+    finally{clearTimeout(idle)}
     return res.end();
   }catch(error){console.error('[educator] upstream request failed',String(error));if(res.headersSent)return res.end();return send(res,502,{error:'Could not reach the learning service. Please try again.'})}
 }

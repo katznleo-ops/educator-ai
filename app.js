@@ -969,7 +969,10 @@ If their question is covered by a lesson they have not finished, answer briefly,
   // tier 'deep' asks the server for the stronger Flash models (plans, reviews, diagnostics, reading files);
   // everything else uses the fast Flash Lite models.
   async function generateJSON(prompt, context, attachments = [], { tier = 'light' } = {}) {
-    const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context, tier, client: DEVICE_ID }) });
+    // Never spin forever: give up after 4½ minutes (the server tries other models well before that).
+    let response;
+    try { response = await fetch(API_URL, { method: 'POST', signal: AbortSignal.timeout?.(270000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context, tier, client: DEVICE_ID }) }); }
+    catch (e) { throw new Error(e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'This is taking much longer than usual. Please try again.' : 'Could not reach the learning service. Check your connection and try again.'); }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The service returned an error (${response.status}).`);
     let raw = String(data.answer || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -1606,7 +1609,8 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     try { localStorage.setItem(KEY_DECISIONS, decisionsOn ? '1' : '0'); } catch {}
   }
   async function decide(input, questions) {
-    const r = await fetch(DECIDE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, questions, client: DEVICE_ID }) });
+    // Decision checks are quick; never let one hold up the app.
+    const r = await fetch(DECIDE_URL, { method: 'POST', signal: AbortSignal.timeout?.(45000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, questions, client: DEVICE_ID }) });
     const d = await r.json().catch(() => ({}));
     if (r.status === 503 && d.disabled) decisionsOn = false;
     if (!r.ok || !d.answers) throw new Error(d.error || 'The decision check failed.');
