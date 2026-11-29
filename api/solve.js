@@ -3,7 +3,7 @@ import { ALLOWED_ORIGINS, decide, decisionsKey } from './_decisions.js';
 const COMMIT = (process.env.VERCEL_GIT_COMMIT_SHA || 'unknown').slice(0, 12);
 const MAX_MESSAGES = 30;
 const MAX_MESSAGE_LENGTH = 8000;
-const MAX_JSON_MESSAGE_LENGTH = 16000;
+const MAX_JSON_MESSAGE_LENGTH = 32000;
 const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 // Tutoring rules live on the server so the browser cannot remove them.
 const SYSTEM_PROMPT=[

@@ -924,6 +924,8 @@ If their question is covered by a lesson they have not finished, answer briefly,
     try { return JSON.parse(repairJsonEscapes(raw.slice(start, end + 1))); } catch { throw new Error('The tutor sent back something unexpected. Please try again.'); }
   }
   const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  // The app numbers lessons itself, so drop a "Lesson 3:" (or "Unit 2 -") the AI sometimes puts in a title.
+  const cleanTitle = (t) => String(t || '').replace(/^\s*(?:(?:lesson|unit|module|part|step|week|day)\s*\d+|\d+)\s*[:.)\-–—]\s*/i, '').trim() || String(t || '').trim();
 
   const oneLine = (t, max = 220) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, max);
   function diagnosticDetail(quiz, attempt) {
@@ -1002,7 +1004,7 @@ Plan rules: never include or change completed lessons. Keep lessons marked IN PR
     const profile = { level: str(p.level, 220), summary: str(p.summary, 900), strengths: listOf(p.strengths, 5), gaps: listOf(p.gaps, 5), patterns: listOf(p.patterns, 4), updatedAt: Date.now() };
     let plan = null;
     if (hasPlan && d.plan && typeof d.plan === 'object') {
-      const upcoming = (Array.isArray(d.plan.upcoming) ? d.plan.upcoming : []).map((l) => ({ id: str(l?.id, 40), title: str(l?.title, 120), summary: str(l?.summary), objectives: listOf(l?.objectives, 6, 200), minutes: Math.max(5, Math.min(240, Math.round(Number(l?.minutes) || 30))), reason: str(l?.reason, 240) })).filter((l) => l.title).slice(0, 12);
+      const upcoming = (Array.isArray(d.plan.upcoming) ? d.plan.upcoming : []).map((l) => ({ id: str(l?.id, 40), title: cleanTitle(str(l?.title, 120)), summary: str(l?.summary), objectives: listOf(l?.objectives, 6, 200), minutes: Math.max(5, Math.min(240, Math.round(Number(l?.minutes) || 30))), reason: str(l?.reason, 240) })).filter((l) => l.title).slice(0, 12);
       plan = { changed: d.plan.changed === true && upcoming.length > 0, note: str(d.plan.note, 500), changes: listOf(d.plan.changes, 4), upcoming };
     }
     return { assessment, profile: profile.level || profile.summary ? profile : null, plan };
@@ -1093,7 +1095,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
   }
   function normalizePlan(data) {
     const lessons = (Array.isArray(data?.lessons) ? data.lessons : []).map((l) => ({
-      id: uid(), title: str(l?.title, 120), summary: str(l?.summary), done: false, doneAt: 0,
+      id: uid(), title: cleanTitle(str(l?.title, 120)), summary: str(l?.summary), done: false, doneAt: 0,
       objectives: (Array.isArray(l?.objectives) ? l.objectives : []).map((o) => str(o, 200)).filter(Boolean).slice(0, 6),
       minutes: Math.max(5, Math.min(240, Math.round(Number(l?.minutes) || 30)))
     })).filter((l) => l.title).slice(0, 14);
@@ -1123,19 +1125,49 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     const lesson = lessonId && nb.plan?.lessons.find((l) => l.id === lessonId);
     if (lesson) return lesson.objectives.map((o) => o);
     if (kind === 'final') return (nb.plan?.lessons || []).map((l) => `${l.title} (${l.objectives.join('; ')})`).slice(0, count);
-    if (kind === 'quiz') return (nb.plan?.lessons || []).filter((l) => l.done).slice(-count).map((l) => `${l.title} (${l.objectives.join('; ')})`);
+    if (kind === 'quiz') {
+      const ls = nb.plan?.lessons || [], current = ls.find((l) => !l.done && lessonSession(nb, l.id));
+      const done = ls.filter((l) => l.done).slice(current ? -(count - 1) : -count);
+      return [...done, ...(current ? [current] : [])].map((l) => `${l.title} (${l.objectives.join('; ')})`);
+    }
     return [];
   }
-  // Questions the learner has already seen, so new quizzes don't repeat them.
-  function askedBefore(nb, { lessonId }) {
-    const pool = nb.quizzes.filter((q) => (lessonId ? q.lessonId === lessonId : q.kind !== 'review')).flatMap((q) => q.questions.map((x) => oneLine(x.question, 200)));
-    return [...new Set(pool)].slice(0, lessonId ? 60 : 40);
+  // Questions the learner has already seen, so new quizzes don't repeat them. Newest first.
+  // Every earlier quiz in the notebook counts (a lesson's ideas show up in review and final quizzes too).
+  function askedBefore(nb, { lessonId } = {}) {
+    const mine = (q) => (lessonId ? q.lessonId === lessonId : false);
+    const ordered = [...nb.quizzes.filter(mine), ...nb.quizzes.filter((q) => !mine(q))];
+    return [...new Set(ordered.flatMap((q) => q.questions.map((x) => oneLine(x.question, 220))))];
+  }
+  // A list that fits in the prompt (the full list still goes to the duplicate checks).
+  const askedForPrompt = (asked, budget = 6000) => { const out = []; let n = 0; for (const q of asked) { const t = q.slice(0, 140); if (n + t.length > budget) break; out.push(t); n += t.length + 3; } return out; };
+  // Same question, reworded? Compare the sets of meaningful words (numbers count, so "2x+3" vs "5x+1" differ).
+  const STOP = new Set('a an the of to in on for and or is are was were be what which who how why does do did with by from that this these those it its as at into your you i my can will would should could than then'.split(' '));
+  const words = (t) => new Set(String(t).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w)));
+  function similar(a, b) { const A = words(a), B = words(b); if (!A.size || !B.size) return false; let i = 0; A.forEach((w) => { if (B.has(w)) i++; }); return i / (A.size + B.size - i) >= 0.6; }
+  function dropRepeats(quiz, asked) {
+    const kept = [];
+    for (const q of quiz.questions) if (!asked.some((a) => similar(q.question, a)) && !kept.some((k) => similar(q.question, k.question))) kept.push(q);
+    const removed = quiz.questions.length - kept.length;
+    quiz.questions = kept;
+    return removed;
+  }
+  // What the learner has been doing lately in this notebook, so quizzes test that and not just the plan.
+  function recentActivity(nb) {
+    const lines = [];
+    const current = (nb.plan?.lessons || []).find((l) => !l.done && lessonSession(nb, l.id));
+    if (current) { const i = nb.plan.lessons.indexOf(current); lines.push(`Lesson in progress: Lesson ${i + 1}: ${current.title} (goals: ${current.objectives.join('; ')}).${sessionCoverage(nb, current.id, 1500) ? `\nWhat we've covered in it so far:\n${sessionCoverage(nb, current.id, 1500)}` : ''}`); }
+    const free = nbChats(nb).filter((c) => !c.lessonId && c.messages.length && Date.now() - c.updatedAt < 21 * DAY).slice(0, 3);
+    free.forEach((c) => { const qs = c.messages.filter((m) => m.role === 'user' && !/^[💡🔎🧩🔄🗣]/u.test(m.text || '')).slice(-4).map((m) => oneLine(m.text, 160)); if (qs.length) lines.push(`Recent study session "${c.title}" (${timeAgo(c.updatedAt).toLowerCase()}). I asked about:\n${qs.map((q) => `- ${q}`).join('\n')}`); });
+    const due = (typeof dueMistakes === 'function' ? dueMistakes(nb) : []).slice(0, 4);
+    if (due.length) lines.push(`Questions I got wrong recently (test the same ideas with NEW questions):\n${due.map((m) => `- ${oneLine(m.question, 160)}`).join('\n')}`);
+    return lines.join('\n\n');
   }
   // What was actually worked on in the lesson session, so the quiz tests it.
-  function sessionCoverage(nb, lessonId) {
+  function sessionCoverage(nb, lessonId, max = 6000) {
     const s = lessonId && lessonSession(nb, lessonId); if (!s) return '';
     if (s.brief?.covered?.length && s.brief.n === s.messages.filter((m) => m.role === 'user').length) return s.brief.covered.map((c) => `- ${c}`).join('\n');
-    return lessonTranscript(s, 3000);
+    return lessonTranscript(s, max);
   }
   function quizPrompt(nb, { lessonId, count, difficulty, kind }) {
     const lesson = nb.plan?.lessons.find((l) => l.id === lessonId);
@@ -1149,12 +1181,15 @@ Number of questions: ${count}. Difficulty: ${DIFFICULTIES[difficulty] || 'Just r
 Return JSON with exactly this shape:
 {"title": string (short), "questions": [{"question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string (1-3 sentences on why the answer is right)}]}
 Mix question types (concepts, applying ideas, common misconceptions). Vary which position holds the correct answer. Avoid "all of the above".${(() => {
-  const targets = coverageTargets(nb, { lessonId, kind, count }), asked = askedBefore(nb, { lessonId }), session = sessionCoverage(nb, lessonId);
+  const targets = coverageTargets(nb, { lessonId, kind, count }), asked = askedForPrompt(askedBefore(nb, { lessonId })), session = sessionCoverage(nb, lessonId);
+  const recent = !lessonId && kind === 'quiz' ? recentActivity(nb) : '';
   return `${targets.length ? `
 Cover EVERY one of these, with at least one question each. Add "covers": the item number to each question:
 ${targets.map((t, i) => `${i + 1}. ${t}`).join('\n')}` : ''}${session ? `
-Also test what we actually worked on in our lesson session:
-${session}` : ''}${asked.length ? `
+Build the questions around what we ACTUALLY did in our lesson session: the same ideas, the kinds of problems we practiced, and the level we worked at (with new numbers and wording, never copied):
+${session}` : ''}${recent ? `
+Most questions should be about what I've been working on lately:
+${recent}` : ''}${asked.length ? `
 I have already been asked these questions. Write NEW ones: do not reuse, reword, or just change the numbers of any of them:
 ${asked.map((q) => `- ${q}`).join('\n')}` : ''}`; })()}${decisionsOn ? `
 Make about one third of the questions short-answer, asking me to explain or apply an idea in my own words. A short-answer question has this shape instead: {"type": "short", "question": string, "rubric": [4 strings describing answers from worst to best], "modelAnswer": string (a complete, ideal answer in 1-3 sentences), "explanation": string}. Give multiple-choice questions "type": "mc".` : ''}${nb.profile && kind !== 'diagnostic' ? `
@@ -1180,8 +1215,16 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       const quiz = normalizeQuiz(await generateJSON(quizPrompt(nb, opts), notebookContext(nb)), opts);
       if (!quiz) throw new Error('The quiz came back incomplete. Please try again.');
       const targets = coverageTargets(nb, opts), asked = askedBefore(nb, opts);
-      const { missing } = await verifyQuiz(nb, quiz, targets, asked);
-      if (missing.length) await topUpQuiz(nb, quiz, missing.map((i) => targets[i]), asked);
+      const original = quiz.questions.slice();
+      const repeats = dropRepeats(quiz, asked);
+      const { missing } = quiz.questions.length ? await verifyQuiz(nb, quiz, targets, asked) : { missing: targets.map((t, k) => k) };
+      const items = missing.map((i) => targets[i]);
+      // Questions dropped as repeats are replaced with new ones so the quiz keeps its length.
+      const short = (quiz.count || original.length) - quiz.questions.length - items.length;
+      if (repeats && short > 0) for (let k = 0; k < short; k++) items.push(targets.length ? targets[k % targets.length] : `${nb.name}: an idea not tested yet`);
+      if (items.length) await topUpQuiz(nb, quiz, items, asked);
+      if (quiz.questions.length < 3) quiz.questions = original; // never leave a near-empty quiz
+      quiz.repeatsReplaced = repeats;
       nb.quizzes.unshift(quiz); nb.updatedAt = Date.now(); save();
       delete jobs[key];
       if (route.nbId === nb.id && route.view === 'nb-quizzes') go(`#/nb/${nb.id}/quiz/${quiz.id}`); else { toast(`Your quiz "${quiz.title}" is ready.`); refreshIf(nb.id); }
@@ -1427,7 +1470,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       <form class="card form quiz-gen" data-form="quiz">
         <h3>New quiz</h3>
         <div class="field-row three">
-          <div class="field"><label for="qScope">Topic</label><select id="qScope" name="scope"><option value="">Everything so far</option><option value="diagnostic">Diagnostic (find my level)</option>${nb.plan ? '<option value="final">Final check (measure my progress)</option>' : ''}${lessons.map((l, i) => (l.done || lessonState(nb, l).ready ? `<option value="${l.id}">Lesson ${i + 1}: ${esc(l.title)}</option>` : '')).join('')}</select></div>
+          <div class="field"><label for="qScope">Topic</label><select id="qScope" name="scope"><option value="">Everything so far</option><option value="diagnostic">Diagnostic (find my level)</option>${nb.plan ? '<option value="final">Final check (measure my progress)</option>' : ''}${lessons.map((l, i) => (l.done || lessonState(nb, l).ready ? `<option value="${l.id}"${!l.done && lessonState(nb, l).ready ? ' selected' : ''}>Lesson ${i + 1}: ${esc(l.title)}</option>` : '')).join('')}</select></div>
           <div class="field"><label for="qCount">Questions</label><select id="qCount" name="count"><option>5</option><option selected>8</option><option>10</option></select></div>
           <div class="field"><label for="qDiff">Difficulty</label><select id="qDiff" name="difficulty"><option value="auto" selected>Let my tutor decide</option>${Object.entries(DIFFICULTIES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
         </div>
@@ -1626,9 +1669,10 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
 ${items.map((t, i) => `${i + 1}. ${t}`).join('\n')}
 Return JSON with exactly this shape: {"questions": [{"type": "mc", "question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string}]}
 Do not repeat or reword any of these questions:
-${[...existing, ...asked].map((x) => `- ${x}`).join('\n')}`, notebookContext(nb));
+${askedForPrompt([...existing, ...asked], 7000).map((x) => `- ${x}`).join('\n')}`, notebookContext(nb));
       const extra = normalizeQuiz({ title: quiz.title, questions: d?.questions }, { kind: quiz.kind });
       if (!extra) return;
+      dropRepeats(extra, [...existing, ...asked]);
       await verifyQuiz(nb, extra, [], [...existing, ...asked]);
       const added = extra.questions.slice(0, items.length);
       quiz.questions.push(...added);
@@ -2603,7 +2647,11 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   migrate();
   if (!Array.isArray(chats)) chats = [];
   if (!Array.isArray(notebooks)) notebooks = [];
-  for (const nb of notebooks) { nb.quizzes ||= []; }
+  for (const nb of notebooks) { nb.quizzes ||= []; (nb.plan?.lessons || []).forEach((l) => { l.title = cleanTitle(l.title); }); }
+  // Repair chat titles saved as "Lesson 1: Lesson 1: …".
+  let titlesFixed = false;
+  chats.forEach((c) => { if (typeof c.title === 'string') { const t = c.title.replace(/^(Lesson \d+: )\s*(?:lesson|unit|module|part)\s*\d+\s*[:.)\-–—]\s*/i, '$1'); if (t !== c.title) { c.title = t; titlesFixed = true; } } });
+  if (titlesFixed) save();
   // The previous version created these notebooks automatically when a subject card was clicked.
   // Drop them if they were never used (no goal, plan, quizzes, or sessions), since notebooks now start empty.
   const AUTO_CREATED = ['Math & Numbers', 'Science & Nature', 'Writing & Language', 'History & Society'];
