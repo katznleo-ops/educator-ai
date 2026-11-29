@@ -421,7 +421,7 @@
     const before = { bars: [...el.view.querySelectorAll('.progress i')].map((b) => b.style.width), hadResult: !!el.view.querySelector('.result-card'), quizStep: el.view.querySelector('.quiz-card, .flashcard')?.dataset.step };
     let deck = null;
     if (route.view === 'cards') { deck = (nb.decks || []).find((d) => d.id === route.deckId); if (!deck) return go(`#/nb/${nb.id}/review`, { replace: true }); }
-    document.body.dataset.mode = nb ? 'notebook' : 'general';
+    document.body.dataset.mode = nb ? 'notebook' : 'general'; fitToWindow();
     document.body.style.setProperty('--accent', nb ? colorHex(nb.color) : COLORS[0].hex);
     renderSidebar(nb, chat);
     const views = {
@@ -644,7 +644,7 @@
     const box = $('#messages'); if (!box) return;
     box.querySelector('.hint-bar')?.remove();
     const last = chat.messages[chat.messages.length - 1];
-    if (busy || !last || last.role !== 'assistant' || last.error) return;
+    if (busy || !realAnswer(last)) return;
     const rows = box.querySelectorAll('.message-row.assistant'); const row = rows[rows.length - 1]; if (!row) return;
     row.querySelector('.message-content').insertAdjacentHTML('beforeend', `<div class="hint-bar" role="group" aria-label="Need more help?"><span class="hint-label">Stuck?</span>${HINTS.map((h) => `<button type="button" class="hint-chip" data-action="hint" data-id="${h.id}">${h.label}</button>`).join('')}</div>`);
   }
@@ -914,7 +914,7 @@
         else box.scrollTop = keep + ((q?.offsetTop || 0) - qTop);
         refreshLessonBanner(chat);
       }
-      if (!answer.error) renderTip(chat);
+      if (!answer.error) { renderTip(chat); checkChatSignals(chat); }
       if (!answer.error && nb) {
         if (!chat.lessonId) matchLesson(nb, chat);
         if (chat.lessonId) checkLessonObjectives(nb, chat);
@@ -1013,6 +1013,7 @@ If their question is covered by a lesson they have not finished, answer briefly,
   const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   // Short AI-written labels (chat titles, a notebook's "Working on" line): trimmed, no quotes or trailing period.
   const label = (v, max = 70) => str(v, 200).replace(/^["'“”‘’\s]+|["'“”‘’\s.]+$/g, '').replace(/\s+/g, ' ').slice(0, max);
+  const GOAL_FIELD = '"goal": string (one short sentence: my goal for this notebook, rewritten clearly and specifically from what I told you, in second person, e.g. "Get confident with derivatives before the March exam")';
   const FOCUS_FIELD = '"focus": string (max 8 words: a clear, specific, encouraging description of what I am working on right now, e.g. "Solving two-step linear equations")';
   // The app numbers lessons itself, so drop a "Lesson 3:" (or "Unit 2 -") the AI sometimes puts in a title.
   const cleanTitle = (t) => String(t || '').replace(/^\s*(?:(?:lesson|unit|module|part|step|week|day)\s*\d+|\d+)\s*[:.)\-–—]\s*/i, '').trim() || String(t || '').trim();
@@ -1175,7 +1176,7 @@ Time I can study: ${PACES[nb.pace]}${nb.deadline ? `\nI'm working toward: ${nb.d
 ${d ? `Diagnostic result: ${d.attempt.score}/${d.attempt.total}. Question by question (ordered roughly from easier to harder):\n${diagnosticDetail(d.quiz, d.attempt)}${d.assessment ? `\n\n${assessmentText(d.assessment)}` : ''}` : 'No diagnostic taken yet.'}${nb.profile ? `\n\nWhat my tutor currently knows about me:\n${profileText(nb.profile)}` : ''}
 
 ${(nb.materials || []).length ? `My class materials (follow their order, terms, and emphasis, and cover what they cover):\n${nb.materials.map((m) => `- ${m.title}: ${m.topics.join(', ')}. ${oneLine(m.summary, 500)}`).join('\n')}\n\n` : ''}Return JSON with exactly this shape:
-{"title": string, "overview": string (2-3 sentences explaining the approach), ${FOCUS_FIELD}, "lessons": [{"title": string, "summary": string (1-2 sentences), "objectives": [3-4 short strings], "minutes": number (estimated study time)}]}
+{"title": string, "overview": string (2-3 sentences explaining the approach), ${FOCUS_FIELD}, ${GOAL_FIELD}, "lessons": [{"title": string, "summary": string (1-2 sentences), "objectives": [3-4 short strings], "minutes": number (estimated study time)}]}
 Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
 - Start where my diagnostic shows my understanding breaks down, not at the very beginning. Shorten or combine topics I clearly already know into a quick review.
 - Give each gap and mistake pattern from my diagnostic its own lesson or a clear objective, and revisit the biggest gap again later in the plan.
@@ -1200,6 +1201,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
       const rawPlan = await generateJSON(planPrompt(nb), notebookContext({ ...nb, plan: null }), [], { tier: 'deep' });
       const plan = normalizePlan(rawPlan);
       if (label(rawPlan?.focus)) nb.focus = label(rawPlan.focus);
+      if (label(rawPlan?.goal, 140)) nb.goalAI = label(rawPlan.goal, 140);
       if (!plan) throw new Error('The plan came back incomplete. Please try again.');
       // Lessons with the same title as before keep their id (so lesson chats, quizzes, and mastery stay linked)
       // and their completion state.
@@ -1272,7 +1274,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     return `Create ${scope}.
 Number of questions: ${count}. Difficulty: ${DIFFICULTIES[difficulty] || 'Just right'} for my level.
 Return JSON with exactly this shape:
-{"title": string (short)${kind === 'diagnostic' ? `, ${FOCUS_FIELD}` : ''}, "questions": [{"question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string (1-3 sentences on why the answer is right)}]}
+{"title": string (short)${kind === 'diagnostic' ? `, ${FOCUS_FIELD}, ${GOAL_FIELD}` : ''}, "questions": [{"question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string (1-3 sentences on why the answer is right)}]}
 Mix question types (concepts, applying ideas, common misconceptions). Vary which position holds the correct answer. Avoid "all of the above".${(() => {
   const targets = coverageTargets(nb, { lessonId, kind, count }), asked = askedForPrompt(askedBefore(nb, { lessonId })), session = sessionCoverage(nb, lessonId);
   const recent = !lessonId && kind === 'quiz' ? recentActivity(nb) : '';
@@ -1308,6 +1310,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       const rawQuiz = await generateJSON(quizPrompt(nb, opts), notebookContext(nb), [], { tier: opts.kind === 'diagnostic' || opts.kind === 'final' ? 'deep' : 'light' });
       const quiz = normalizeQuiz(rawQuiz, opts);
       if (opts.kind === 'diagnostic' && label(rawQuiz?.focus)) nb.focus = label(rawQuiz.focus);
+      if (opts.kind === 'diagnostic' && label(rawQuiz?.goal, 140)) nb.goalAI = label(rawQuiz.goal, 140);
       if (!quiz) throw new Error('The quiz came back incomplete. Please try again.');
       const targets = coverageTargets(nb, opts), asked = askedBefore(nb, opts);
       const original = quiz.questions.slice();
@@ -1331,7 +1334,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     const p = nbProgress(nb), { avg } = quizStats(nb);
     return `<a class="nb-card" href="#/nb/${nb.id}" style="--nb:${colorHex(nb.color)}">
       <div class="nb-card-top"><span class="nb-icon lg">${esc(nb.icon)}</span><span class="nb-card-when">${nb.lastStudiedAt ? `Studied ${timeAgo(nb.lastStudiedAt).toLowerCase()}` : 'New'}</span></div>
-      <h3>${esc(nb.name)}</h3><p>${esc(nb.goal || 'A private space for long-term learning.')}</p>
+      <h3>${esc(nb.name)}</h3><p>${esc(nb.goalAI || nb.goal || 'A private space for long-term learning.')}</p>
       <div class="progress"><i style="width:${p.pct}%"></i></div>
       <div class="nb-card-stats"><span>${p.total ? `${p.done}/${p.total} lessons` : 'No plan yet'}</span><span>${avg === null ? 'No quizzes yet' : `Quiz avg ${avg}%`}</span></div></a>`;
   }
@@ -1467,7 +1470,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
   function viewOverview(nb) {
     const p = nbProgress(nb), { attempts, avg } = quizStats(nb), sessions = nbChats(nb);
     el.view.innerHTML = `<div class="page">
-      <header class="nb-hero"><span class="nb-icon xl">${esc(nb.icon)}</span><div class="nb-hero-copy"><span class="eyebrow">Notebook</span><h1>${esc(nb.name)}</h1>${nb.goal ? `<p class="lead">${esc(nb.goal)}</p>` : ''}
+      <header class="nb-hero"><span class="nb-icon xl">${esc(nb.icon)}</span><div class="nb-hero-copy"><span class="eyebrow">Notebook</span><h1>${esc(nb.name)}</h1>${nb.goalAI || nb.goal ? `<p class="lead">${esc(nb.goalAI || nb.goal)}</p>` : ''}
         ${nb.focus || nb.struggles ? `<p class="struggles"><strong>Working on:</strong> ${esc(nb.focus || nb.struggles)}</p>` : ''}<div class="tags">${gradeLabel(nb) ? `<span>${esc(gradeLabel(nb))}</span>` : ''}<span>${esc(PACES[nb.pace])}</span>${nb.deadline ? `<span>🎯 ${esc(new Date(nb.deadline + 'T00:00').toLocaleDateString())}</span>` : ''}</div></div>
         <a class="btn btn-ghost" href="#/nb/${nb.id}/settings">Edit</a></header>
       <div class="stat-grid">
@@ -1931,21 +1934,54 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     } catch {}
   }
   // One "Try this" suggestion under the latest reply, chosen for this moment.
+  // An answer that actually asks the learner to think or try something (not a greeting or a quick reply).
+  function realAnswer(m) {
+    if (!m || m.role !== 'assistant' || m.error) return false;
+    const t = String(m.text || '').trim();
+    return t.length >= 220 && /\?/.test(t.slice(-320));
+  }
+  // A general chat has gone deep on one subject: worth turning into a notebook.
+  function chatGoingDeep(chat) {
+    const u = chat.messages.filter((m) => m.role === 'user');
+    if (typeof chat.signals?.deep === 'number') return chat.signals.deep >= 0.7 && u.length >= 4;
+    return u.length >= 8 && u.reduce((n, m) => n + (m.text || '').length, 0) >= 900;
+  }
+  // Flashcards help when there's something to memorize: recently finished lessons and no cards made since.
+  function flashcardsUseful(nb, chat) {
+    const lastDeck = Math.max(0, ...(nb.decks || []).map((d) => d.createdAt || 0));
+    const fresh = (nb.plan?.lessons || []).some((l) => l.done && l.doneAt > lastDeck && Date.now() - l.doneAt < 3 * DAY);
+    if (!fresh) return false;
+    return typeof chat.signals?.memorize === 'number' ? chat.signals.memorize >= 0.6 : chat.messages.filter((m) => m.role === 'user').length >= 4;
+  }
+  // One small Decisions check every few messages: is this going deep, and is there a lot to memorize?
+  async function checkChatSignals(chat) {
+    const n = chat.messages.filter((m) => m.role === 'user').length;
+    if (!decisionsOn || n < 3 || (chat.signals && n - chat.signals.n < 3)) return;
+    try {
+      const a = await decide([{ type: 'text', text: `Conversation (Student = the learner):\n` }, { type: 'text', text: fullTranscript(chat, 60000) }], {
+        deep: { type: 'noul', instructions: 'Is the student working through one subject in depth across this conversation (building understanding step by step over several turns), so that a structured study plan with lessons and quizzes would genuinely help them?' },
+        memorize: { type: 'noul', instructions: 'Does this conversation involve several terms, definitions, facts, or formulas the student will need to remember?' }
+      });
+      chat.signals = { n, deep: a.deep?.noul, memorize: a.memorize?.noul }; save();
+      if (route.view === 'chat' && route.chatId === chat.id && !busy) renderTip(chat);
+    } catch {}
+  }
   function chooseTip(chat) {
     const nb = chat.notebookId ? findNb(chat.notebookId) : null, users = chat.messages.filter((m) => m.role === 'user').length, seen = chat.tipsSeen || [];
     const tips = [];
     if (!nb) {
-      if (users >= 3) tips.push({ id: 'notebook', icon: '📓', text: '**Want to go deeper?** Turn this subject into a notebook: a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' });
+      // Only once the chat has gone deep on one subject (judged by the Decisions API, or a long, substantial chat without it).
+      if (chatGoingDeep(chat)) tips.push({ id: 'notebook', icon: '📓', text: '**Want to go deeper?** Turn this subject into a notebook: a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' });
     } else {
       const match = chat.lessonMatch && nb.plan?.lessons.find((l) => l.id === chat.lessonMatch.lessonId && !l.done);
       if (match && !chat.lessonId) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: '📘', text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id }); }
       const due = dueMistakes(nb).length;
       if (due && users >= 2) tips.push({ id: 'warmup', icon: '↻', text: `**${plural(due, 'question')} you missed before ${due === 1 ? 'is' : 'are'} due for review.** A 5-minute warm-up keeps them fresh.`, label: 'Start warm-up', action: 'warmup' });
       if (!chat.lessonId && users >= 3) tips.push({ id: 'quiz', icon: '✦', text: '**Test yourself on this.** A quick quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
-      if (users >= 4 && !(nb.decks || []).length && (nb.plan?.lessons || []).some((l) => l.done)) tips.push({ id: 'cards', icon: '🃏', text: '**Make flashcards** from your finished lessons for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
+      if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: '🃏', text: '**Make flashcards** from your finished lessons for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
       if (users >= 3 && !(nb.materials || []).length) tips.push({ id: 'materials', icon: '📎', text: '**Using a textbook or class notes?** Upload them and your tutor will follow your class.', label: 'Add materials', href: `#/nb/${nb.id}/materials` });
     }
-    if (users >= 2 && !featureUse().hints) tips.push({ id: 'hints', icon: '💡', text: '**Stuck?** Use the hint buttons below for a nudge, a bigger hint, or a similar example, without being handed the answer.', label: '', action: '' });
+    if (users >= 2 && !featureUse().hints && realAnswer(chat.messages[chat.messages.length - 1])) tips.push({ id: 'hints', icon: '💡', text: '**Stuck?** Use the hint buttons below for a nudge, a bigger hint, or a similar example, without being handed the answer.', label: '', action: '' });
     return tips.find((t) => !seen.includes(t.id)) || null;
   }
   function renderTip(chat) {
@@ -2459,6 +2495,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       if (existing) {
         if (!fields.name) return form.querySelector('#nbName').focus();
         if ((fields.struggles || '') !== (existing.struggles || '')) existing.focus = ''; // the tutor rewrites it at the next review
+        if ((fields.goal || '') !== (existing.goal || '')) existing.goalAI = '';
         Object.assign(existing, fields, { updatedAt: Date.now() }); save(); toast('Notebook saved.'); go(`#/nb/${existing.id}`); return;
       }
       if (!validateStep(form, 1)) return wizardStep(form, 1);
@@ -2499,10 +2536,12 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   // Pages are laid out at a fixed design width and scaled up to fill wide windows (like zooming in),
   // instead of stretching. The chat column and its text grow the same way.
   const PAGE_W = 920, CHAT_W = 760;
+  // General chats keep the regular size; notebooks scale up with about 50px more breathing room each side.
   function fitToWindow() {
-    const w = el.view.clientWidth, wide = window.innerWidth > 820;
-    const pageZoom = wide ? Math.max(1, Math.min(1.5, (w - 48) / PAGE_W)) : 1;
-    const chatScale = wide ? Math.max(1, Math.min(1.3, (w - 96) / CHAT_W)) : 1;
+    const w = el.view.clientWidth, wide = window.innerWidth > 820, inNotebook = document.body.dataset.mode === 'notebook';
+    const side = inNotebook ? 100 : 0;
+    const pageZoom = wide ? Math.max(1, Math.min(1.5, (w - 48 - side) / PAGE_W)) : 1;
+    const chatScale = wide && inNotebook ? Math.max(1, Math.min(1.3, (w - 96 - side) / CHAT_W)) : 1;
     document.documentElement.style.setProperty('--page-zoom', pageZoom.toFixed(3));
     document.documentElement.style.setProperty('--chat-scale', chatScale.toFixed(3));
   }
