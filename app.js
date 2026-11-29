@@ -430,6 +430,7 @@
       'nb-sessions': () => viewSessions(nb), 'nb-settings': () => viewNotebookForm(nb), quiz: () => viewQuiz(nb, quiz),
       'nb-review': () => viewReview(nb), 'nb-materials': () => viewMaterials(nb), 'nb-report': () => viewReport(nb), cards: () => viewCards(nb, deck)
     };
+    if (routeChanged && route.view === 'home') homeVisit++;
     (views[route.view] || viewHome)();
     hydrateDiagrams(el.view);
     renderCrumbs(nb, chat, quiz);
@@ -1304,6 +1305,22 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       <div class="progress"><i style="width:${p.pct}%"></i></div>
       <div class="nb-card-stats"><span>${p.total ? `${p.done}/${p.total} lessons` : 'No plan yet'}</span><span>${avg === null ? 'No quizzes yet' : `Quiz avg ${avg}%`}</span></div></a>`;
   }
+  // The home headline changes on each visit (never the same one twice in a row).
+  const HEADLINES = [
+    ['What are we', 'figuring out', 'today?'], ['What do you want to', 'understand', 'today?'], ['What are you', 'curious', 'about?'],
+    ['Ready to learn', 'something new', '?'], ['Got a', 'tough question', '?'], ['Where should we', 'start', 'today?'],
+    ['Let’s make it', 'click', '.'], ['What’s on your', 'mind', 'today?'], ['Let’s dig', 'deeper', 'today.'], ['What should we', 'tackle', 'next?']
+  ];
+  let homeVisit = 0, headlineVisit = -1, headlineIdx = -1;
+  function homeHeadline() {
+    if (headlineVisit !== homeVisit) { let i; do { i = Math.floor(Math.random() * HEADLINES.length); } while (i === headlineIdx && HEADLINES.length > 1); headlineIdx = i; headlineVisit = homeVisit; }
+    const [a, em, b] = HEADLINES[headlineIdx];
+    return `${esc(a)} <em>${esc(em)}</em>${/^[?.!]/.test(b) ? '' : ' '}${esc(b)}`;
+  }
+  function greeting() {
+    const h = new Date().getHours(), part = h < 5 ? 'Hi' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    return firstName() ? `${part}, ${esc(firstName())}` : part;
+  }
   function viewHome() {
     const starters = [
       ['💡', 'Explain a concept', 'Can you explain a concept to me step by step? Ask me what I want to understand first.'],
@@ -1313,7 +1330,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     ];
     el.view.innerHTML = `<div class="page home">
       ${notebooks.length || Object.keys(activity()).length ? streakCard('streak-banner') : ''}
-      <header class="page-hero"><div class="welcome-back"><span class="eyebrow">${firstName() ? `Hi, ${esc(firstName())}` : 'Your study space'}</span><span aria-hidden="true">✳</span></div><h1>What are we<br><em>figuring out</em> today?</h1>
+      <header class="page-hero home-hero"><div class="welcome-back"><span class="eyebrow">${greeting()}</span><span aria-hidden="true">✳</span></div><h1>${homeHeadline()}</h1>
         <p class="lead">Pick a subject to start a notebook, or ask your own question.</p></header>
       <div class="topic-grid">${Object.entries(TEMPLATES).map(([key, t]) => `<button type="button" class="topic-card topic-${t.tint}" data-action="template" data-key="${key}"><span class="topic-emoji">${t.glyph}</span><span class="topic-title">${t.title}</span><span class="topic-caption">${t.caption}</span><span class="topic-cta">Start a notebook →</span></button>`).join('')}</div>
       ${composer('home', 'Ask anything you\'re curious about…', { big: true })}
