@@ -361,3 +361,6 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 .page.home{--display:'Manrope','DM Sans',system-ui,sans-serif}
 .page.home .page-hero h1{font-family:var(--display);font-weight:800}
 .page.home .topic-title,.page.home .section-head h2,.page.home .nb-card h3,.page.home .coach-copy h3,.page.home .nb-step strong{font-weight:700}
+/* Home headline: a little more air between letters and lines */
+.page.home .page-hero h1{letter-spacing:-.6px;line-height:1.14;word-spacing:.04em}
+.page.home .lead{letter-spacing:.1px}
