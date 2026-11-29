@@ -2,6 +2,7 @@
 // GET  → { enabled, model }        so the app knows whether to use decision-based features
 // POST → { input, questions }     shared input (text / images / PDFs) + up to 1,000 typed questions
 import { ALLOWED_ORIGINS, decide, decisionsKey, decisionsModel, validateInput, validateQuestions } from './_decisions.js';
+import { allow } from './_limits.js';
 
 const COMMIT = (process.env.VERCEL_GIT_COMMIT_SHA || 'unknown').slice(0, 12);
 function send(res, status, body) { res.setHeader('X-EduCator-Commit', COMMIT); return res.status(status).json(body); }
@@ -14,6 +15,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.setHeader('Allow', 'GET, POST, OPTIONS'); return send(res, 405, { error: 'Method not allowed' }); }
   if (!decisionsKey()) return send(res, 503, { error: 'The decisions service is not configured yet.', disabled: true });
   let body = req.body; if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
+  if (!allow(req, res, 'decide', [{ limit: 60, windowMs: 60000, per: 'device' }, { limit: 2500, windowMs: 86400000, per: 'device' }, { limit: 500, windowMs: 60000, per: 'ip' }, { limit: 30000, windowMs: 86400000, per: 'ip' }], body?.client)) return;
   const input = validateInput(body?.input), questions = validateQuestions(body?.questions);
   if (!input) return send(res, 400, { error: 'Send text, image, or PDF input (up to about 900K characters of text and 2.5 MB of files).' });
   if (!questions) return send(res, 400, { error: 'Send 1 to 1,000 valid yes/no, choice, or score questions.' });

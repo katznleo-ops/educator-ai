@@ -1,5 +1,6 @@
 // Vercel serverless API for EduCator. Messages may include image/PDF inline data or text-file data URLs.
 import { ALLOWED_ORIGINS, decide, decisionsKey } from './_decisions.js';
+import { allow } from './_limits.js';
 const COMMIT = (process.env.VERCEL_GIT_COMMIT_SHA || 'unknown').slice(0, 12);
 const MAX_MESSAGES = 30;
 const MAX_MESSAGE_LENGTH = 8000;
@@ -125,6 +126,9 @@ export default async function handler(req,res){
   res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Vary','Origin');
   if(req.method==='OPTIONS')return res.status(204).end();if(req.method!=='POST'){res.setHeader('Allow','POST, OPTIONS');return send(res,405,{error:'Method not allowed'})}
   let body=req.body;if(typeof body==='string'){try{body=JSON.parse(body)}catch{body=null}}
+  // Per device: plenty for real studying, but stops scripts from draining the AI credits.
+  // Per network address the limits are higher, since a whole class can share one.
+  if(!allow(req,res,'solve',[{limit:20,windowMs:60000,per:'device'},{limit:600,windowMs:86400000,per:'device'},{limit:200,windowMs:60000,per:'ip'},{limit:8000,windowMs:86400000,per:'ip'}],body?.client))return;
   const contents=readMessages(body);if(!contents)return send(res,400,{error:'Send up to 30 valid messages with supported attachments (max 2 MB total).'});
   const apiKey=(process.env.GEMINI_API_KEY||'').trim();if(!apiKey)return send(res,500,{error:'The learning service is not configured yet.'});
   // format:'json' asks for a structured JSON object (lesson plans, quizzes); it is never streamed.

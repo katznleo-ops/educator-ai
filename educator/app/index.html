@@ -8,10 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=DM+Sans:wght@400;500;600;700&family=Lora:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="../../vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="../../app.css?v=30">
+  <link rel="stylesheet" href="../../app.css?v=31">
   <script defer src="../../vendor/katex/katex.min.js"></script>
-  <script defer src="../../markdown.js?v=30"></script>
-  <script defer src="../../app.js?v=30"></script>
+  <script defer src="../../markdown.js?v=31"></script>
+  <script defer src="../../app.js?v=31"></script>
+  <script>
+    // Vercel Web Analytics (anonymous page views). Only on the Vercel site; does nothing elsewhere.
+    if (/\.vercel\.app$/.test(location.hostname) || window.EDUCATOR_ANALYTICS) { window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); }; var va = document.createElement('script'); va.defer = true; va.src = '/_vercel/insights/script.js'; document.head.appendChild(va); }
+  </script>
 </head>
 <body data-mode="general">
   <div class="app-shell">
@@ -23,8 +27,6 @@
       <div id="sidebarBody" class="sidebar-body"></div>
       <div class="sidebar-bottom">
         <div id="accountChip" class="account-chip"></div>
-        <div class="local-note"><span aria-hidden="true">🔒</span><p><strong>Saved on this device</strong>Your chats and notebooks stay in this browser.</p></div>
-        <a class="home-link" href="../../">← EduCator home page</a>
       </div>
     </aside>
     <div id="sidebarScrim" class="sidebar-scrim"></div>

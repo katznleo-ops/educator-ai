@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Privacy &amp; terms · EduCator</title>
+  <meta name="description" content="What EduCator stores, where it goes, and the simple rules for using it.">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap">
+  <link rel="stylesheet" href="./landing.css?v=11">
+  <style>
+    .legal{width:min(760px,calc(100% - 32px));margin:0 auto;padding:40px 0 80px;color:#3a3946;font:16px/1.7 'DM Sans',system-ui,sans-serif}
+    .legal h1{font:800 clamp(32px,5vw,44px)/1.1 Manrope,'DM Sans',sans-serif;letter-spacing:-1.4px;color:#1d1c25;margin:8px 0 10px}
+    .legal h2{font:800 21px/1.3 Manrope,'DM Sans',sans-serif;color:#1d1c25;margin:36px 0 8px;letter-spacing:-.3px}
+    .legal .updated{color:#6c6a78;font-size:14px;margin:0 0 24px}
+    .legal .summary{background:#fff;border:1px solid #e6e4ee;border-radius:18px;padding:18px 22px;margin:20px 0}
+    .legal .summary li{margin:4px 0}
+    .legal table{width:100%;border-collapse:collapse;margin:10px 0;font-size:15px;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e6e4ee}
+    .legal th,.legal td{text-align:left;padding:10px 14px;border-bottom:1px solid #eeedf2;vertical-align:top}
+    .legal th{background:#f4f3f8;font-weight:700;color:#1d1c25}
+    .legal tr:last-child td{border-bottom:0}
+    .legal a{color:#5b4bd5}
+    @media (max-width:600px){.legal table,.legal thead,.legal tbody,.legal tr,.legal th,.legal td{display:block}.legal thead{display:none}.legal td{border-bottom:0;padding:4px 14px}.legal tr{border-bottom:1px solid #eeedf2;padding:8px 0}}
+  </style>
+  <script>
+    if (/\.vercel\.app$/.test(location.hostname) || window.EDUCATOR_ANALYTICS) { window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); }; var va = document.createElement('script'); va.defer = true; va.src = '/_vercel/insights/script.js'; document.head.appendChild(va); }
+  </script>
+</head>
+<body>
+  <main class="welcome-screen">
+    <nav class="welcome-nav">
+      <a class="brand" href="./" aria-label="EduCator home"><span class="brand-mark">E</span><span>Edu<span class="brand-accent">Cator</span></span></a>
+      <a class="button button-dark button-small" style="margin-left:auto" href="educator/app/">Open EduCator <span>↗</span></a>
+    </nav>
+    <article class="legal">
+      <span class="tiny-label">PRIVACY &amp; TERMS</span>
+      <h1>Your data, in plain words.</h1>
+      <p class="updated">Last updated November 29, 2026 · EduCator is in early testing, so this page may change.</p>
+
+      <div class="summary">
+        <strong>The short version</strong>
+        <ul>
+          <li>Your chats, notebooks, and progress are saved <strong>in your own browser</strong>, not on our servers.</li>
+          <li>To answer you, your messages (and any files you attach) are sent to <strong>Google’s Gemini AI</strong>.</li>
+          <li>We count visits anonymously and get crash reports, but never your messages, name, or email.</li>
+          <li>You can download a backup or delete everything at any time from your <strong>Account</strong> page.</li>
+        </ul>
+      </div>
+
+      <h2>What’s saved, and where</h2>
+      <table>
+        <thead><tr><th>What</th><th>Where it lives</th></tr></thead>
+        <tbody>
+          <tr><td>Your profile: the name your tutor uses, optional grade, and (for name-only profiles) your password and recovery code, stored only as scrambled hashes</td><td>Your browser, on this device</td></tr>
+          <tr><td>Chats, notebooks, learning plans, quiz results, flashcards, class materials you upload, streaks, and preferences</td><td>Your browser, on this device</td></tr>
+          <tr><td>If you sign in with Google: your name, email address, and profile picture, checked with Google once at sign-in</td><td>Your browser, on this device</td></tr>
+        </tbody>
+      </table>
+      <p>Because everything is in your browser, clearing your browser data or using another device means your work won’t be there. Use <strong>Account → Download a backup</strong> to keep a copy.</p>
+
+      <h2>What’s sent to provide the service</h2>
+      <ul>
+        <li><strong>Your messages and attachments</strong> (photos, PDFs, text files), plus a summary of your notebook (goal, level, plan, and progress), are sent through our server to the <a href="https://ai.google.dev/gemini-api/terms" rel="noopener">Google Gemini API</a> to write your tutor’s answers, plans, and quizzes. Our server passes them along and does not keep them.</li>
+        <li><strong>Learning checks</strong> (for example, whether a lesson’s goals have been met, grading short answers, and making sure the tutor doesn’t hand out homework answers) are also run by Google’s AI.</li>
+        <li>Google handles this content under its Gemini API terms. Please don’t share things you wouldn’t want processed this way, such as passwords, home addresses, or other people’s private information.</li>
+      </ul>
+
+      <h2>Usage counts and crash reports</h2>
+      <ul>
+        <li><strong>Anonymous usage counts:</strong> on our Vercel site we use Vercel Web Analytics to count page visits and a few steps (like “created a notebook” or “finished a quiz”). It doesn’t use cookies, and we never send your name, email, or anything you type.</li>
+        <li><strong>Crash reports:</strong> if the app breaks in your browser, it sends us the error, where in our code it happened, which screen was open, and your browser type, so we can fix it.</li>
+        <li><strong>Server logs:</strong> our hosting keeps short-lived technical logs (for example, which AI model answered and any errors). To keep the service fair, we briefly count requests per network address to stop overuse.</li>
+      </ul>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li><strong>Download a backup</strong> or <strong>restore</strong> one from your Account page.</li>
+        <li><strong>Delete all my data</strong> on the Account page removes your profile, notebooks, and chats from this device.</li>
+        <li>Signing out keeps your work on the device for next time. People who share a computer each get their own profile.</li>
+      </ul>
+
+      <h2>Simple rules for using EduCator</h2>
+      <ul>
+        <li><strong>Who it’s for:</strong> during this testing period, EduCator is for testers aged 18 or older.</li>
+        <li><strong>Learn, don’t cheat.</strong> EduCator is built to help you understand, not to do graded work for you. Follow your school’s rules about AI.</li>
+        <li><strong>AI can be wrong.</strong> Double-check important facts, especially before tests, and ask your teacher when in doubt.</li>
+        <li><strong>Be kind and lawful.</strong> Don’t use EduCator to create harmful content or upload files you don’t have the right to share.</li>
+        <li><strong>It’s a test version.</strong> Features may change or break, and there are daily usage limits.</li>
+      </ul>
+
+      <h2>Questions</h2>
+      <p>If you have questions about this page or your data, contact the person who invited you to test EduCator.</p>
+    </article>
+    <footer class="welcome-footer"><span>EduCator ✳ built for curious minds</span><span><a href="./">Home</a> · <a href="educator/app/">Open EduCator</a></span></footer>
+  </main>
+</body>
+</html>

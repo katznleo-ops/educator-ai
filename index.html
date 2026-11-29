@@ -8,6 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@700;800&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="./landing.css?v=11">
+  <script>
+    // Vercel Web Analytics (anonymous page views). Only on the Vercel site; does nothing elsewhere.
+    if (/\.vercel\.app$/.test(location.hostname) || window.EDUCATOR_ANALYTICS) { window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); }; var va = document.createElement('script'); va.defer = true; va.src = '/_vercel/insights/script.js'; document.head.appendChild(va); }
+  </script>
 </head>
 <body>
   <main class="welcome-screen">
@@ -82,7 +86,7 @@
       <div class="faq-list">
         <details><summary>How do I sign in?</summary><p>Continue with Google, or set up a profile with just a name and a password. Each profile has its own chats and notebooks, so people who share a computer stay separate.</p></details>
         <details><summary>What if I forget my password?</summary><p>When you make a profile, you get a recovery code. Save it somewhere safe. On the sign-in screen, choose "Forgot your password?" and enter the code to set a new password. You can make a new code any time from your Account page.</p></details>
-        <details><summary>Where is my data stored?</summary><p>Your conversations, notebooks, plans, and quiz results are stored in your browser. Messages you send go to the AI model to generate an answer. Clearing browser data, or using another device or browser, means you won't see your saved history.</p></details>
+        <details><summary>Where is my data stored?</summary><p>Your conversations, notebooks, plans, and quiz results are stored in your browser. Messages you send go to Google's Gemini AI to generate an answer. Clearing browser data, or using another device or browser, means you won't see your saved history, so download a backup from your Account page. <a href="privacy.html">Read the full privacy page</a>.</p></details>
         <details><summary>What can I upload?</summary><p>Images (JPG, PNG, WebP, GIF), PDFs, and plain-text, Markdown, or CSV files: up to 1 MB each, with up to 4 files and 2 MB per message.</p></details>
         <details><summary>Will it just do my homework for me?</summary><p>No. EduCator is built to never hand over answers to homework or tests. It explains ideas, gives hints step by step, and checks your thinking, so you can do the work yourself and actually understand it.</p></details>
         <details><summary>What's the difference between a chat and a notebook?</summary><p>Chats are for quick questions. Notebooks are for subjects you want to study over time: a diagnostic, a learning plan that adapts to you, guided lessons, quizzes, review, and progress tracking. Their sessions stay private to that notebook.</p></details>
@@ -91,7 +95,7 @@
     </section>
 
     <section class="scroll-story story-ideas"><div class="story-copy"><span class="tiny-label">SMALL STEPS, BIG IDEAS</span><h2>Learn something new today.</h2><p>Bring the question. EduCator will work through the ideas with you.</p><a class="button button-dark parallax-cta" href="educator/app/">Sign in and start →</a></div></section>
-    <footer class="welcome-footer"><span>EduCator ✳ built for curious minds</span><span>One question can open a whole new world.</span></footer>
+    <footer class="welcome-footer"><span>EduCator ✳ built for curious minds</span><span><a href="privacy.html">Privacy &amp; terms</a> · One question can open a whole new world.</span></footer>
   </main>
   <script>
     // Fade sections in as they scroll into view. Without JavaScript (or with reduced motion) everything is simply visible.

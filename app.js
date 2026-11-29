@@ -90,6 +90,28 @@
   }
   const load = (key, fallback) => { try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; } };
 
+  // A random ID for this browser, sent with AI requests so fair-use limits apply per device
+  // (not per school network). It identifies nothing about the person.
+  const DEVICE_ID = (() => { try { let d = localStorage.getItem('educator.device.v1'); if (!d) { d = (crypto.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`).slice(0, 36); localStorage.setItem('educator.device.v1', d); } return d; } catch { return ''; } })();
+
+  // ---------- Usage analytics + error reports ----------
+  // Analytics: Vercel Web Analytics (page views; custom events where the plan supports them). Only event names
+  // and small labels are sent, never names, emails, or anything typed. Loaded only on the Vercel site.
+  const APP_VERSION = (document.querySelector('script[src*="app.js"]')?.getAttribute('src').match(/v=(\w+)/) || [])[1] || 'dev';
+  function track(name, data) { try { window.va?.('event', { name, ...(data ? { data } : {}) }); } catch {} }
+  // Crashes are reported to /api/report (message + code location + screen name only).
+  const REPORT_URL = (window.EDUCATOR_API_URL || 'https://bio-content-ai-revised.vercel.app/api/solve').replace(/solve$/, 'report');
+  const reported = new Set();
+  function reportError(kind, message, stack, where) {
+    const key = `${message}|${where}`; if (reported.has(key) || reported.size >= 5) return; reported.add(key);
+    try {
+      const view = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home').replace(/[^a-z-]/gi, '').slice(0, 20) || 'home';
+      fetch(REPORT_URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ kind, message: String(message || '').slice(0, 300), stack: String(stack || '').slice(0, 1500), where: String(where || '').slice(0, 200), view, version: APP_VERSION, browser: navigator.userAgent.slice(0, 120) }) }).catch(() => {});
+    } catch {}
+  }
+  window.addEventListener('error', (e) => { if (!e.message) return; reportError('error', e.message, e.error?.stack, `${(e.filename || '').split('/').pop()}:${e.lineno}:${e.colno}`); });
+  window.addEventListener('unhandledrejection', (e) => { const r = e.reason; reportError('promise', r?.message || String(r), r?.stack, ''); });
+
   // ---------- Account ----------
   // Sign in with Google (verified by /api/auth) or a simple name-only profile. Either way, each person's
   // chats, notebooks and activity are stored under their own keys, so people sharing a device stay separate.
@@ -120,7 +142,7 @@
   const savedProfiles = () => { const p = load(PROFILES_KEY, []); return Array.isArray(p) ? p.filter((x) => x && x.id) : []; };
   function signIn(profile) {
     const { pw, rec, ...rest } = profile;
-    const acct = { ...rest, signedInAt: Date.now() };
+    const acct = { ...rest, signedInAt: Date.now(), justSignedIn: { method: rest.provider || 'local', isNew: !savedProfiles().some((p) => p.id === rest.id) } };
     const prev = savedProfiles().find((p) => p.id === acct.id) || {};
     const keepPw = pw || prev.pw || null, keepRec = rec || prev.rec || null;
     try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(acct)); } catch { toast('This browser is blocking storage, so EduCator cannot remember you.'); return; }
@@ -566,6 +588,7 @@
   });
 
   function createChat({ notebookId = '', title = 'New conversation', lessonId = '' } = {}) {
+    if (!lessonId) track('chat_started', { where: notebookId ? 'notebook' : 'general' });
     const chat = { id: uid(), notebookId, title, lessonId, createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
     chats.unshift(chat); save(); return chat;
   }
@@ -815,7 +838,7 @@
     let answer = null;
     try {
       const history = chat.messages.filter((m) => !m.error).slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
-      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, stream: true, context: nb ? notebookContext(nb, chat) : [learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
+      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? notebookContext(nb, chat) : [learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `The service returned an error (${response.status}).`); }
       const add = (t) => { streaming.text += t; startReveal(); };
       let failure = '';
@@ -946,7 +969,7 @@ If their question is covered by a lesson they have not finished, answer briefly,
   // tier 'deep' asks the server for the stronger Flash models (plans, reviews, diagnostics, reading files);
   // everything else uses the fast Flash Lite models.
   async function generateJSON(prompt, context, attachments = [], { tier = 'light' } = {}) {
-    const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context, tier }) });
+    const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context, tier, client: DEVICE_ID }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The service returned an error (${response.status}).`);
     let raw = String(data.answer || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -1143,7 +1166,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
       // and their completion state.
       const oldByTitle = new Map((nb.plan?.lessons || []).map((l) => [l.title.toLowerCase(), l]));
       plan.lessons = plan.lessons.map((l) => { const o = oldByTitle.get(l.title.toLowerCase()); return o ? { ...l, id: o.id, done: o.done, doneAt: o.doneAt, recap: o.recap, objectives: lessonSession(nb, o.id) && !o.done ? o.objectives : l.objectives } : l; });
-      nb.plan = plan; nb.updatedAt = Date.now(); save();
+      nb.plan = plan; nb.updatedAt = Date.now(); save(); track('plan_ready', { lessons: plan.lessons.length });
       toast(`Your ${nb.name} learning plan is ready.`);
       if ((nb.materials || []).length) coverMaterials(nb);
     } catch (e) { jobErrors[key] = e.message; toast(e.message); }
@@ -1583,7 +1606,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     try { localStorage.setItem(KEY_DECISIONS, decisionsOn ? '1' : '0'); } catch {}
   }
   async function decide(input, questions) {
-    const r = await fetch(DECIDE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, questions }) });
+    const r = await fetch(DECIDE_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input, questions, client: DEVICE_ID }) });
     const d = await r.json().catch(() => ({}));
     if (r.status === 503 && d.disabled) decisionsOn = false;
     if (!r.ok || !d.answers) throw new Error(d.error || 'The decision check failed.');
@@ -1899,11 +1922,12 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     const pr = quiz.progress, answers = pr.answers;
     const attempt = { at: Date.now(), answers, confidence: pr.confidence || [], total: quiz.questions.length, score: answers.filter((a, i) => isRight(quiz.questions[i], a)).length };
     quiz.attempts.push(attempt); quiz.progress = null;
+    track('quiz_finished', { kind: quiz.kind || 'quiz', percent: Math.round(attempt.score / Math.max(1, attempt.total) * 100) });
     if (quiz.kind === 'review') updateMistakesFromReview(nb, quiz, attempt); else recordMistakes(nb, quiz, attempt);
     const lesson = quiz.lessonId && nb.plan?.lessons.find((l) => l.id === quiz.lessonId);
     if (lesson && !lesson.done) {
       const passed = attempt.score / attempt.total >= PASS_RATIO, st = lessonState(nb, lesson);
-      if (passed && st.ready) { lesson.done = true; lesson.doneAt = Date.now(); attempt.lessonOutcome = 'completed'; flash = { type: 'lesson', id: lesson.id }; }
+      if (passed && st.ready) { lesson.done = true; lesson.doneAt = Date.now(); attempt.lessonOutcome = 'completed'; flash = { type: 'lesson', id: lesson.id }; track('lesson_completed'); }
       else attempt.lessonOutcome = passed ? 'needs-session' : 'retry';
     }
     if (quiz.kind === 'final') nb.finalAt = Date.now();
@@ -2013,7 +2037,7 @@ Make 10 to 14 cards. Mix definitions, "why" questions, and quick problems. Put e
       const cards = (Array.isArray(d?.cards) ? d.cards : []).map((c) => ({ id: uid(), front: str(c?.front, 300), back: str(c?.back, 600), known: false })).filter((c) => c.front && c.back).slice(0, 20);
       if (cards.length < 3) throw new Error('The flashcards came back incomplete. Please try again.');
       const deck = { id: uid(), title: str(d.title, 80) || `${nb.name} flashcards`, createdAt: Date.now(), cards, studied: 0 };
-      (nb.decks ||= []).unshift(deck); save(); delete jobs[key];
+      (nb.decks ||= []).unshift(deck); save(); delete jobs[key]; track('flashcards_made');
       if (route.nbId === nb.id && route.view === 'nb-review') go(`#/nb/${nb.id}/cards/${deck.id}`); else { toast(`Your flashcards are ready: ${deck.title}`); refreshIf(nb.id); }
     } catch (e) { delete jobs[key]; jobErrors[key] = e.message; toast(e.message); refreshIf(nb.id); }
   }
@@ -2067,7 +2091,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     try {
       const d = await generateJSON(prompt, '', [{ name: data.name, type: data.type, data: data.data, size: data.size }], { tier: 'deep' });
       const summary = str(d?.summary, 1800); if (!summary) throw new Error('Your tutor could not read that file. Try a clearer photo, a PDF, or a text file.');
-      (nb.materials ||= []).unshift({ id: uid(), name: file.name, type: file.type, title: str(d.title, 100) || file.name, summary, topics: listOf(d.topics, 8, 80), at: Date.now(), covers: [] });
+      track('material_added'); (nb.materials ||= []).unshift({ id: uid(), name: file.name, type: file.type, title: str(d.title, 100) || file.name, summary, topics: listOf(d.topics, 8, 80), at: Date.now(), covers: [] });
       nb.updatedAt = Date.now(); save();
       const material = nb.materials[0], block = fileBlock(data);
       if (block) await coverMaterials(nb, material, block);
@@ -2161,6 +2185,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   }
   function startLesson(nb, lessonId) {
     const i = nb.plan?.lessons.findIndex((l) => l.id === lessonId) ?? -1; if (i < 0) return;
+    if (!lessonSession(nb, lessonId)) track('lesson_started', { number: i + 1 });
     const lesson = nb.plan.lessons[i];
     const existing = chats.find((c) => c.lessonId === lessonId && c.notebookId === nb.id);
     if (existing) return go(`#/nb/${nb.id}/chat/${existing.id}`);
@@ -2205,6 +2230,9 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       t.focus(); t.setSelectionRange(t.value.length, t.value.length);
     },
     'toggle-sidebar': () => setSidebarCollapsed(!document.body.classList.contains('sb-collapsed')),
+    'export-data': () => exportData(),
+    'import-data': () => $('#importFile')?.click(),
+    'delete-data': () => deleteData(),
     'sign-out': () => showDialog({ title: 'Sign out?', label: 'Your chats and notebooks stay saved on this device for when you come back.', confirm: true, saveText: 'Sign out', onSave: signOut }),
     'clear-chats': () => {
       if (!generalChats().length) return toast('There are no chats to clear.');
@@ -2376,7 +2404,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       }
       if (!validateStep(form, 1)) return wizardStep(form, 1);
       if (!validateStep(form, 2)) return wizardStep(form, 2);
-      const nb = newNotebook(fields); notebooks.unshift(nb); save();
+      const nb = newNotebook(fields); notebooks.unshift(nb); save(); track('notebook_created');
       const choice = e.submitter?.value || 'diagnostic';
       if (choice === 'diagnostic') { history.replaceState(null, '', `#/nb/${nb.id}`); generateQuiz(nb, { lessonId: '', count: 8, difficulty: 'matched', kind: 'diagnostic' }); }
       else if (choice === 'plan') { go(`#/nb/${nb.id}/plan`); generatePlan(nb); }
@@ -2425,6 +2453,39 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   el.scrim.addEventListener('click', closeSidebar);
 
   // ---------- Account page ----------
+  // ---------- Backup, restore, delete ----------
+  function exportData() {
+    const backup = { app: 'EduCator', format: 1, exportedAt: new Date().toISOString(), profile: { name: account.name || '', grade: account.grade || '' },
+      prefs: { style: explainStyle(), font: localStorage.getItem(KEYS.font) || 'rounded' }, data: { chats, notebooks, activity: activity() } };
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `educator-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    track('backup_downloaded'); toast('Backup downloaded. Keep it somewhere safe.');
+  }
+  async function importData(file) {
+    let b;
+    try { if (file.size > 40 * 1024 * 1024) throw new Error('big'); b = JSON.parse(await file.text()); } catch { toast('That file isn’t an EduCator backup.'); return; }
+    const d = b?.data;
+    if (b?.app !== 'EduCator' || !d || !Array.isArray(d.chats) || !Array.isArray(d.notebooks)) { toast('That file isn’t an EduCator backup.'); return; }
+    const when = b.exportedAt ? new Date(b.exportedAt).toLocaleDateString() : 'an earlier date';
+    showDialog({ title: 'Restore this backup?', label: `This replaces everything in your profile with the backup from ${when}: ${d.notebooks.length} notebook${d.notebooks.length === 1 ? '' : 's'} and ${d.chats.length} chat${d.chats.length === 1 ? '' : 's'}. What’s here now will be lost, so download a backup first if you want to keep it.`, confirm: true, danger: true, saveText: 'Restore',
+      onSave: () => {
+        chats = d.chats.filter((c) => c && Array.isArray(c.messages)); notebooks = d.notebooks.filter((n) => n && n.id);
+        notebooks.forEach((n) => { n.quizzes ||= []; });
+        save(); try { localStorage.setItem(KEYS.activity, JSON.stringify(d.activity && typeof d.activity === 'object' ? d.activity : {})); } catch {}
+        if (b.prefs?.style && STYLES[b.prefs.style]) try { localStorage.setItem(KEYS.style, b.prefs.style); } catch {}
+        if (b.prefs?.font) applyFont(b.prefs.font);
+        track('backup_restored'); toast('Backup restored.'); go('#/');
+      } });
+  }
+  function deleteData() {
+    showDialog({ title: 'Delete all your data?', label: 'This permanently deletes your notebooks, chats, progress, and this profile from this device. It can’t be undone. Download a backup first if you might want it later.', confirm: true, danger: true, saveText: 'Delete everything',
+      onSave: () => {
+        try { ['chats', 'notebooks', 'activity'].forEach((k) => localStorage.removeItem(KEYS[k])); } catch {}
+        saveProfiles(savedProfiles().filter((x) => x.id !== account.id));
+        track('data_deleted'); signOut();
+      } });
+  }
+
   function viewAccount() {
     const prof = savedProfiles().find((x) => x.id === account.id) || account;
     const local = account.provider === 'local';
@@ -2455,8 +2516,19 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
           <button class="btn btn-soft" type="submit">Make a new recovery code</button>
         </form><div id="rcShow"></div></section>`
       : '<section class="account-card"><h2>Password</h2><p class="muted-copy">Your password is managed by your Google account. To change it, go to your Google Account settings.</p></section>'}
+      <section class="account-card"><h2>Your data</h2>
+        <p class="muted-copy">🔒 Your chats, notebooks, and progress are saved in this browser on this device, not on our servers. Clearing your browser data or switching devices means they won’t be there, so keep a backup.</p>
+        <div class="data-actions">
+          <button type="button" class="btn btn-soft" data-action="export-data">⬇ Download a backup</button>
+          <button type="button" class="btn btn-ghost" data-action="import-data">⬆ Restore from a backup</button>
+          <button type="button" class="btn btn-ghost danger-text" data-action="delete-data">Delete all my data</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" class="sr-only" tabindex="-1">
+      </section>
       <section class="account-card"><h2>Sign out</h2><p class="muted-copy">Your chats and notebooks stay saved on this device for when you come back.</p><button type="button" class="btn btn-ghost" data-action="sign-out">Sign out</button></section>
+      <p class="account-links"><a href="../../privacy.html">Privacy &amp; terms</a> · <a href="../../">EduCator home page</a></p>
     </div>`;
+    $('#importFile').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importData(f); });
     $('#prefStyle').addEventListener('change', (e) => { markUsed('style'); try { localStorage.setItem(KEYS.style, e.target.value); } catch {} toast(`Your tutor will now explain things: ${STYLES[e.target.value].toLowerCase()}.`); });
     $('#prefFont').addEventListener('change', (e) => { applyFont(e.target.value); toast('Chat font updated.'); });
     if (!local) return;
@@ -2524,7 +2596,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
         <p class="auth-error" id="localError" role="alert"></p>
         <button class="btn btn-primary btn-lg" type="submit">Get started →</button>
       </form>
-      <p class="auth-note">🔒 EduCator only uses your name to talk to you. Nothing is shared with your school or anyone else.</p>
+      <p class="auth-note">🔒 EduCator only uses your name to talk to you. Your work is saved in this browser. <a href="../../privacy.html">Privacy &amp; terms</a></p>
     </div>`;
     document.body.appendChild(screen);
     screen.addEventListener('click', (e) => {
@@ -2690,7 +2762,8 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   const unused = (nb) => AUTO_CREATED.includes(nb.name) && !nb.goal && !nb.struggles && !nb.plan && !nb.quizzes.length && !chats.some((c) => c.notebookId === nb.id);
   if (notebooks.some(unused)) { notebooks = notebooks.filter((nb) => !unused(nb)); save(); }
   applyFont(localStorage.getItem(KEYS.font) || 'rounded');
-  if (!account) { showLogin(); return; }
+  if (!account) { showLogin(); track('sign_in_shown'); return; }
+  if (account.justSignedIn) { track(account.justSignedIn.isNew ? 'signed_up' : 'signed_in', { method: account.justSignedIn.method }); delete account.justSignedIn; try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {} }
   renderAccountChip();
   // Find out whether decision checks are available, then catch up on sessions that ended without analysis.
   const wasOn = decisionsOn;

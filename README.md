@@ -73,6 +73,14 @@ Returns `{ "answer": "…", "model": "…" }`. Optional fields: `"stream": true`
 
 **Models: two tiers with fallback.** Everyday tutoring and quick tasks (regular quizzes, flashcards, refreshers, reports) use the light tier: `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite`. Deep work uses the deep tier: `gemini-3.8-flash`, then `gemini-3-flash`, then `gemini-2.5-flash`. Deep work is learning plans, plan and profile reviews, diagnostics and final checks, reading class files, and chat messages the Decisions API judges hard. Without the Decisions API, a message over 2,500 characters or with a PDF counts as deep. Override the lists with `GEMINI_LIGHT_MODELS` / `GEMINI_DEEP_MODELS` (comma-separated). A model that is rate-limited (429), overloaded (500/503/504) or not found (404) is skipped. When a whole tier is exhausted, the other tier is used, up to 6 models within about 45 seconds. A name that doesn't exist for the key is matched to its real ID (for example `gemini-3-flash` → `gemini-3-flash-preview`). The answering model and tier are returned in `X-EduCator-Model` and `X-EduCator-Tier`. `GEMINI_MODEL` is no longer used.
 
+## Fair use, analytics, and crash reports
+
+- **Rate limits** (`api/_limits.js`): per device (a random browser ID sent as `client`), 20 tutor requests a minute and 600 a day, plus 60 / 2,500 decision checks. Per network address the limits are higher (200 a minute and 8,000 a day for the tutor; 500 / 30,000 for decisions), so a class sharing one school network isn't blocked. Counts are kept in each function instance's memory, so they are a first line of defense, not an exact quota. Also set a budget alert in Google Cloud.
+- **Analytics:** Vercel Web Analytics loads on `*.vercel.app` pages. Turn it on in the Vercel project (Analytics → Enable). The app also sends a few named steps (`signed_up`, `notebook_created`, `plan_ready`, `lesson_started`, `quiz_finished`, `lesson_completed`, and so on) with no personal data. Custom events need a Vercel plan that supports them; page views work on every plan.
+- **Crash reports:** browser errors are sent to `/api/report` (message, code location, screen name, browser; never chat text or names) and appear in the Vercel logs as `[educator][client-error]`.
+- **Privacy page:** `privacy.html`, linked from the landing page, the sign-in screen, and the Account page.
+- **Backups:** Account → Download a backup / Restore from a backup / Delete all my data.
+
 ## Chat history and privacy
 
 Conversation history is stored in this browser only. Clearing site data or using a different browser/device removes or does not show that history. Messages sent to the chat are sent to the configured backend for a response. Add authentication, a database, rate limits, privacy disclosures, and abuse protection before opening this as a public service.
