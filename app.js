@@ -46,7 +46,7 @@
   // Lessons are earned: a real back-and-forth with the tutor, then a passed lesson quiz.
   const MIN_LESSON_EXCHANGES = 6, READY_EXCHANGES = 4, PASS_RATIO = 0.7;
   const READY_TOKEN = '[[READY_FOR_QUIZ]]';
-  const stripReady = (t) => String(t || '').replace(/\n?\[\[READY[_A-Z]*\]?\]?\s*$/g, '').replace(/\[\[READY_FOR_QUIZ\]\]/g, '').replace(/\n?\[\[LESSON:?\s*\d*\]?\]?/g, '');
+  const stripReady = (t) => String(t || '').replace(/\n?\[\[TITLE:[^\]\n]*\]?\]?/gi, '').replace(/\n?\[\[READY[_A-Z]*\]?\]?\s*$/g, '').replace(/\[\[READY_FOR_QUIZ\]\]/g, '').replace(/\n?\[\[LESSON:?\s*\d*\]?\]?/g, '');
   const KEYS_FEATURES = 'educator.features.v1';
   // Which tools the learner has tried, so the app can point out the ones they haven't.
   const featureUse = () => { const f = load(KEYS_FEATURES, {}); return f && typeof f === 'object' ? f : {}; };
@@ -618,6 +618,22 @@
     if (spacer) spacer.insertAdjacentHTML('beforebegin', messageHtml(m)); else box.insertAdjacentHTML('beforeend', messageHtml(m));
     const row = spacer ? spacer.previousElementSibling : box.lastElementChild;
     if (animate) row.classList.add('msg-in');
+    wireMessage(row, m);
+  }
+  // Turn the "typing" answer into the saved answer in place: same element, same position, so nothing moves.
+  function finalizeLiveRow(live, m) {
+    const tpl = document.createElement('template'); tpl.innerHTML = messageHtml(m).trim();
+    const fresh = tpl.content.firstElementChild;
+    const bubble = live.querySelector('.message-bubble'), nextBubble = fresh.querySelector('.message-bubble');
+    bubble.classList.remove('streaming');
+    if (bubble.innerHTML !== nextBubble.innerHTML) bubble.innerHTML = nextBubble.innerHTML;
+    fresh.querySelectorAll('.message-content > .message-actions').forEach((a) => live.querySelector('.message-content').appendChild(a));
+    const animating = live.classList.contains('msg-in');
+    live.className = fresh.className; if (animating) live.classList.add('msg-in');
+    wireMessage(live, m);
+    return live;
+  }
+  function wireMessage(row, m) {
     if (m.role === 'assistant') hydrateDiagrams(row);
     const listen = row.querySelector('[data-action="listen"]');
     if (listen) listen.addEventListener('click', (e) => { e.stopPropagation(); markUsed('listen'); toggleSpeech(m.text, listen); });
@@ -839,6 +855,9 @@
     chat.updatedAt = Date.now();
     if (nb) { nb.lastStudiedAt = Date.now(); }
     save();
+    // The first answer in a chat also names it (in the same request): a [[TITLE: …]] line the app removes.
+    const wantTitle = !chat.lessonId && !chat.aiTitled && chat.messages.filter((m) => m.role === 'user').length === 1;
+    const titleAsk = wantTitle ? 'After your reply, add one final line in exactly this form: [[TITLE: a 2-6 word title for this conversation]]. The app removes this line, so do not mention it.' : '';
     renderSidebar(nb, chat);
     busy = true; setBusyButtons(true); $('#messages .hint-bar')?.remove(); $('#messages .tip-card')?.remove(); $('#messages .user-actions')?.remove();
     const controller = new AbortController();
@@ -846,7 +865,7 @@
     let answer = null;
     try {
       const history = chat.messages.filter((m) => !m.error).slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
-      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? notebookContext(nb, chat) : [learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
+      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? [notebookContext(nb, chat), titleAsk].filter(Boolean).join('\n') : [titleAsk, learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `The service returned an error (${response.status}).`); }
       const add = (t) => { streaming.text += t; startReveal(); };
       let failure = '';
@@ -859,6 +878,8 @@
         const data = await response.json().catch(() => ({})); if (typeof data.answer === 'string') add(data.answer);
       }
       if (!streaming.text.trim()) throw new Error(failure || 'No answer came back. Please try again.');
+      const named = streaming.text.match(/\[\[TITLE:\s*([^\]\n]{2,90})\]\]/i);
+      if (named && wantTitle && label(named[1], 60)) { chat.title = label(named[1], 60); chat.aiTitled = true; save(); if (route.chatId === chat.id) { renderCrumbs(nb, chat, null); renderSidebar(nb, chat); document.title = `${chat.title} · EduCator`; } }
       // Let the typewriter finish before the answer is saved (Stop skips ahead).
       streaming.finished = true;
       if (streaming.shown < streaming.text.length) await new Promise((resolve) => { streaming.revealed = resolve; startReveal(); });
@@ -884,7 +905,8 @@
         // Swap the live answer for the saved one without letting the scroll area shrink in between,
         // so the question stays pinned at the top.
         const box = $('#messages'), keep = box.scrollTop, q = [...box.querySelectorAll('.message-row.user')].pop(), qTop = q?.offsetTop || 0;
-        appendMessage(answer, { animate: false }); box.querySelector('.live-row')?.remove();
+        const live = box.querySelector('.live-row');
+        if (live && !answer.error) finalizeLiveRow(live, answer); else { appendMessage(answer, { animate: false }); live?.remove(); }
         renderHintBar(chat); renderEditButton(chat); updateSpacer();
         // Finish the slide that pins the question to the top (a quick answer can end before it does).
         // If the learner scrolled away while it was writing, leave them where they are.
@@ -989,6 +1011,9 @@ If their question is covered by a lesson they have not finished, answer briefly,
     try { return JSON.parse(repairJsonEscapes(raw.slice(start, end + 1))); } catch { throw new Error('The tutor sent back something unexpected. Please try again.'); }
   }
   const str = (v, max = 600) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  // Short AI-written labels (chat titles, a notebook's "Working on" line): trimmed, no quotes or trailing period.
+  const label = (v, max = 70) => str(v, 200).replace(/^["'“”‘’\s]+|["'“”‘’\s.]+$/g, '').replace(/\s+/g, ' ').slice(0, max);
+  const FOCUS_FIELD = '"focus": string (max 8 words: a clear, specific, encouraging description of what I am working on right now, e.g. "Solving two-step linear equations")';
   // The app numbers lessons itself, so drop a "Lesson 3:" (or "Unit 2 -") the AI sometimes puts in a title.
   const cleanTitle = (t) => String(t || '').replace(/^\s*(?:(?:lesson|unit|module|part|step|week|day)\s*\d+|\d+)\s*[:.)\-–—]\s*/i, '').trim() || String(t || '').trim();
 
@@ -1054,7 +1079,7 @@ If their question is covered by a lesson they have not finished, answer briefly,
 - Be honest, specific, warm, and encouraging. Speak directly to me. Describe skills and concepts; do not just list questions. Use $...$ only for real math.`);
     const planShape = nb.plan ? `, "plan": {"changed": boolean, "note": string (1-2 sentences to me: what you changed and why, or why the plan still fits), "changes": [0-4 short strings, one per change], "upcoming": [every lesson I have NOT completed, in the new order: {"id": string (an existing id, or "new"), "title": string, "summary": string, "objectives": [3-4 strings], "minutes": number, "reason": string (why it was added or changed; "" if unchanged)}]}` : '';
     parts.push(`Return JSON with exactly this shape:
-{"headline": string (one sentence on where I am now), "summary": string (2-4 sentences of feedback on this ${isQuiz ? 'quiz' : event.type === 'session' ? 'study session' : event.type === 'material' ? 'class material and how it fits my plan' : 'lesson'}, compared with before)${isDiag ? ', "selfReport": "matches" | "partly" | "differs"' : ''}, "strengths": [1-3 strings], "gaps": [0-4 strings], "patterns": [0-3 strings]${nb.plan ? '' : ', "startingPoint": string (one sentence on where my learning plan should start)'}${isQuiz && event.quiz.lessonId && lessonSession(nb, event.quiz.lessonId) ? ', "recap": [3-5 key takeaways from this lesson, as short notes I can review later]' : ''}${isQuiz && event.quiz.kind === 'final' ? ', "comparison": string (2-3 sentences comparing where I am now with my first diagnostic)' : ''}, "profile": {"level": string (one line on my current level), "summary": string (2-3 sentences, cumulative across everything so far), "strengths": [up to 5], "gaps": [up to 5, most important first], "patterns": [up to 4]}${planShape}}${nb.plan ? `
+{"headline": string (one sentence on where I am now), ${FOCUS_FIELD}, "summary": string (2-4 sentences of feedback on this ${isQuiz ? 'quiz' : event.type === 'session' ? 'study session' : event.type === 'material' ? 'class material and how it fits my plan' : 'lesson'}, compared with before)${isDiag ? ', "selfReport": "matches" | "partly" | "differs"' : ''}, "strengths": [1-3 strings], "gaps": [0-4 strings], "patterns": [0-3 strings]${nb.plan ? '' : ', "startingPoint": string (one sentence on where my learning plan should start)'}${isQuiz && event.quiz.lessonId && lessonSession(nb, event.quiz.lessonId) ? ', "recap": [3-5 key takeaways from this lesson, as short notes I can review later]' : ''}${isQuiz && event.quiz.kind === 'final' ? ', "comparison": string (2-3 sentences comparing where I am now with my first diagnostic)' : ''}, "profile": {"level": string (one line on my current level), "summary": string (2-3 sentences, cumulative across everything so far), "strengths": [up to 5], "gaps": [up to 5, most important first], "patterns": [up to 4]}${planShape}}${nb.plan ? `
 Plan rules: never include or change completed lessons. Keep lessons marked IN PROGRESS in the list with the same id, title, and objectives. Adapt the not-started lessons to my current level: add a focused lesson or short review for a new or persistent gap, add objectives that target my mistake patterns, shorten or merge lessons on things I have clearly mastered, and reorder if that helps. Keep 3 to 10 upcoming lessons. If nothing needs to change, set "changed": false and return the upcoming lessons as they are.` : ''}`);
     return parts.join('\n\n');
   }
@@ -1114,6 +1139,7 @@ Plan rules: never include or change completed lessons. Keep lessons marked IN PR
         const isDiag = event.type === 'quiz' && event.quiz.kind === 'diagnostic';
         const [raw, selfReport] = await Promise.all([generateJSON(adaptPrompt(nb, event), '', [], { tier: 'deep' }), isDiag ? decideSelfReport(nb, event.quiz, event.attempt) : null]);
         const result = normalizeAdapt(raw, !!nb.plan);
+        if (label(raw?.focus)) nb.focus = label(raw.focus);
         if (result && selfReport) result.assessment.selfReport = selfReport;
         if (!result) throw new Error('Your tutor could not review this. Please try again.');
         const { assessment, profile, plan } = result;
@@ -1149,7 +1175,7 @@ Time I can study: ${PACES[nb.pace]}${nb.deadline ? `\nI'm working toward: ${nb.d
 ${d ? `Diagnostic result: ${d.attempt.score}/${d.attempt.total}. Question by question (ordered roughly from easier to harder):\n${diagnosticDetail(d.quiz, d.attempt)}${d.assessment ? `\n\n${assessmentText(d.assessment)}` : ''}` : 'No diagnostic taken yet.'}${nb.profile ? `\n\nWhat my tutor currently knows about me:\n${profileText(nb.profile)}` : ''}
 
 ${(nb.materials || []).length ? `My class materials (follow their order, terms, and emphasis, and cover what they cover):\n${nb.materials.map((m) => `- ${m.title}: ${m.topics.join(', ')}. ${oneLine(m.summary, 500)}`).join('\n')}\n\n` : ''}Return JSON with exactly this shape:
-{"title": string, "overview": string (2-3 sentences explaining the approach), "lessons": [{"title": string, "summary": string (1-2 sentences), "objectives": [3-4 short strings], "minutes": number (estimated study time)}]}
+{"title": string, "overview": string (2-3 sentences explaining the approach), ${FOCUS_FIELD}, "lessons": [{"title": string, "summary": string (1-2 sentences), "objectives": [3-4 short strings], "minutes": number (estimated study time)}]}
 Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
 - Start where my diagnostic shows my understanding breaks down, not at the very beginning. Shorten or combine topics I clearly already know into a quick review.
 - Give each gap and mistake pattern from my diagnostic its own lesson or a clear objective, and revisit the biggest gap again later in the plan.
@@ -1171,7 +1197,9 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     const key = `plan:${nb.id}`; if (jobs[key]) return;
     jobs[key] = true; delete jobErrors[key]; refreshIf(nb.id);
     try {
-      const plan = normalizePlan(await generateJSON(planPrompt(nb), notebookContext({ ...nb, plan: null }), [], { tier: 'deep' }));
+      const rawPlan = await generateJSON(planPrompt(nb), notebookContext({ ...nb, plan: null }), [], { tier: 'deep' });
+      const plan = normalizePlan(rawPlan);
+      if (label(rawPlan?.focus)) nb.focus = label(rawPlan.focus);
       if (!plan) throw new Error('The plan came back incomplete. Please try again.');
       // Lessons with the same title as before keep their id (so lesson chats, quizzes, and mastery stay linked)
       // and their completion state.
@@ -1244,7 +1272,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     return `Create ${scope}.
 Number of questions: ${count}. Difficulty: ${DIFFICULTIES[difficulty] || 'Just right'} for my level.
 Return JSON with exactly this shape:
-{"title": string (short), "questions": [{"question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string (1-3 sentences on why the answer is right)}]}
+{"title": string (short)${kind === 'diagnostic' ? `, ${FOCUS_FIELD}` : ''}, "questions": [{"question": string, "choices": [4 strings], "answer": number (0-based index of the single correct choice), "explanation": string (1-3 sentences on why the answer is right)}]}
 Mix question types (concepts, applying ideas, common misconceptions). Vary which position holds the correct answer. Avoid "all of the above".${(() => {
   const targets = coverageTargets(nb, { lessonId, kind, count }), asked = askedForPrompt(askedBefore(nb, { lessonId })), session = sessionCoverage(nb, lessonId);
   const recent = !lessonId && kind === 'quiz' ? recentActivity(nb) : '';
@@ -1277,7 +1305,9 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     if (!(route.nbId === nb.id && route.view === 'nb-quizzes')) go(`#/nb/${nb.id}/quizzes`); else render(true);
     try {
       if (opts.difficulty === 'auto') opts.difficulty = await chooseDifficulty(nb, opts);
-      const quiz = normalizeQuiz(await generateJSON(quizPrompt(nb, opts), notebookContext(nb), [], { tier: opts.kind === 'diagnostic' || opts.kind === 'final' ? 'deep' : 'light' }), opts);
+      const rawQuiz = await generateJSON(quizPrompt(nb, opts), notebookContext(nb), [], { tier: opts.kind === 'diagnostic' || opts.kind === 'final' ? 'deep' : 'light' });
+      const quiz = normalizeQuiz(rawQuiz, opts);
+      if (opts.kind === 'diagnostic' && label(rawQuiz?.focus)) nb.focus = label(rawQuiz.focus);
       if (!quiz) throw new Error('The quiz came back incomplete. Please try again.');
       const targets = coverageTargets(nb, opts), asked = askedBefore(nb, opts);
       const original = quiz.questions.slice();
@@ -1438,7 +1468,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     const p = nbProgress(nb), { attempts, avg } = quizStats(nb), sessions = nbChats(nb);
     el.view.innerHTML = `<div class="page">
       <header class="nb-hero"><span class="nb-icon xl">${esc(nb.icon)}</span><div class="nb-hero-copy"><span class="eyebrow">Notebook</span><h1>${esc(nb.name)}</h1>${nb.goal ? `<p class="lead">${esc(nb.goal)}</p>` : ''}
-        ${nb.struggles ? `<p class="struggles"><strong>Working on:</strong> ${esc(nb.struggles)}</p>` : ''}<div class="tags">${gradeLabel(nb) ? `<span>${esc(gradeLabel(nb))}</span>` : ''}<span>${esc(PACES[nb.pace])}</span>${nb.deadline ? `<span>🎯 ${esc(new Date(nb.deadline + 'T00:00').toLocaleDateString())}</span>` : ''}</div></div>
+        ${nb.focus || nb.struggles ? `<p class="struggles"><strong>Working on:</strong> ${esc(nb.focus || nb.struggles)}</p>` : ''}<div class="tags">${gradeLabel(nb) ? `<span>${esc(gradeLabel(nb))}</span>` : ''}<span>${esc(PACES[nb.pace])}</span>${nb.deadline ? `<span>🎯 ${esc(new Date(nb.deadline + 'T00:00').toLocaleDateString())}</span>` : ''}</div></div>
         <a class="btn btn-ghost" href="#/nb/${nb.id}/settings">Edit</a></header>
       <div class="stat-grid">
         <div class="stat tint-lilac"><span>Lessons</span><strong>${p.total ? `${p.done}<small>/${p.total}</small>` : '–'}</strong><div class="progress"><i style="width:${p.pct}%"></i></div></div>
@@ -2428,6 +2458,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       const existing = currentNb();
       if (existing) {
         if (!fields.name) return form.querySelector('#nbName').focus();
+        if ((fields.struggles || '') !== (existing.struggles || '')) existing.focus = ''; // the tutor rewrites it at the next review
         Object.assign(existing, fields, { updatedAt: Date.now() }); save(); toast('Notebook saved.'); go(`#/nb/${existing.id}`); return;
       }
       if (!validateStep(form, 1)) return wizardStep(form, 1);
@@ -2465,6 +2496,19 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     document.documentElement.style.setProperty('--chat-font', FONTS[selected]);
     try { localStorage.setItem(KEYS.font, selected); } catch {}
   }
+  // Pages are laid out at a fixed design width and scaled up to fill wide windows (like zooming in),
+  // instead of stretching. The chat column and its text grow the same way.
+  const PAGE_W = 920, CHAT_W = 760;
+  function fitToWindow() {
+    const w = el.view.clientWidth, wide = window.innerWidth > 820;
+    const pageZoom = wide ? Math.max(1, Math.min(1.5, (w - 48) / PAGE_W)) : 1;
+    const chatScale = wide ? Math.max(1, Math.min(1.3, (w - 96) / CHAT_W)) : 1;
+    document.documentElement.style.setProperty('--page-zoom', pageZoom.toFixed(3));
+    document.documentElement.style.setProperty('--chat-scale', chatScale.toFixed(3));
+  }
+  if (window.ResizeObserver) new ResizeObserver(fitToWindow).observe(el.view); else window.addEventListener('resize', fitToWindow);
+  fitToWindow();
+
   // The sidebar can be hidden on wide screens; the choice is remembered.
   const SIDEBAR_KEY = 'educator.sidebar.v1';
   function setSidebarCollapsed(on) {
