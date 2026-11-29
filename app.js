@@ -177,6 +177,30 @@
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let pendingFiles = [], busy = false, streaming = null, frame = 0, chatQuery = '', draftTemplate = null;
   const jobs = {};      // in-flight generations, e.g. jobs['plan:<nbId>'] = true
+  // Long AI tasks show what is happening, step by step, instead of a bare spinner.
+  const jobStarted = {};
+  const STEPS = {
+    plan: ['Reading your goal and what you struggle with…', 'Looking at your diagnostic results…', 'Choosing lessons, from the foundations up…', 'Putting them in the best order…', 'Writing a short summary for each lesson…', 'Almost done…'],
+    diagnostic: ['Thinking about what to check first…', 'Writing questions from basic to harder…', 'Writing explanations for every answer…', 'Double-checking the questions…', 'Almost done…'],
+    quiz: ['Gathering everything this quiz should cover…', 'Writing fresh questions…', 'Writing explanations for every answer…', 'Checking every answer is right…', 'Making sure nothing was missed…', 'Almost done…'],
+    review: ['Reading your answers…', 'Comparing them with what your tutor knows about you…', 'Spotting patterns in your mistakes…', 'Writing your tutor’s take…', 'Updating your plan…'],
+    material: ['Opening your file…', 'Reading it page by page…', 'Pulling out the key topics…', 'Matching it to your lessons…', 'Almost done…'],
+    adapt: ['Looking at your latest results…', 'Deciding what to change…', 'Updating lessons you haven’t started…']
+  };
+  function stepsHtml(key, kind) {
+    const list = STEPS[kind] || STEPS.quiz; jobStarted[key] ||= Date.now();
+    const i = Math.min(list.length - 1, Math.floor((Date.now() - jobStarted[key]) / 4500));
+    return `<span class="job-steps" data-key="${esc(key)}" data-kind="${kind}"><span class="job-step">${list[i]}</span><span class="job-dots" aria-hidden="true">${list.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('')}</span></span>`;
+  }
+  setInterval(() => {
+    for (const k of Object.keys(jobStarted)) if (!jobs[k]) delete jobStarted[k];
+    document.querySelectorAll('.job-steps').forEach((elm) => {
+      const list = STEPS[elm.dataset.kind] || STEPS.quiz, start = jobStarted[elm.dataset.key]; if (!start) return;
+      const i = Math.min(list.length - 1, Math.floor((Date.now() - start) / 4500));
+      const step = elm.querySelector('.job-step');
+      if (step.textContent !== list[i]) { step.textContent = list[i]; step.classList.remove('step-in'); void step.offsetWidth; step.classList.add('step-in'); elm.querySelectorAll('.job-dots i').forEach((d, j) => d.classList.toggle('on', j <= i)); }
+    });
+  }, 500);
   const jobErrors = {}; // last error message per job key
 
   function newNotebook(fields) {
@@ -434,7 +458,7 @@
       if (quiz) parts.push(`<a href="#/nb/${nb.id}/quizzes">Quizzes</a>`, `<span>${esc(quiz.title)}</span>`);
     } else if (chat) parts.push(`<span>${esc(chat.title)}</span>`);
     else if (route.view === 'new-notebook') parts.push('<span>New notebook</span>');
-    else if (route.view === 'account') parts.push('<span>Account</span>');
+    else if (route.view === 'account') parts.push('<span>Account &amp; preferences</span>');
     else parts.push('<span>Home</span>');
     el.crumbs.innerHTML = parts.join('<i>/</i>');
   }
@@ -505,7 +529,7 @@
         <button type="button" class="composer-attach" data-action="attach" title="Attach a photo, PDF, or text file"><span aria-hidden="true">＋</span> Attach</button>
         ${Recognition ? `<button type="button" class="composer-mic${dictation ? ' listening' : ''}" data-action="dictate" title="Speak your question" aria-label="Speak your question" aria-pressed="${!!dictation}"><span class="mic-dot" aria-hidden="true"></span><span class="mic-label">${dictation ? 'Listening…' : '🎙 Speak'}</span></button>` : ''}
         <span class="composer-hint">Enter to send · Shift + Enter for a new line</span>
-        <button class="send-button" type="submit" aria-label="Send" title="Send"${busy ? ' disabled' : ''}>↑</button>
+        ${busy ? '<button class="send-button stop" type="button" data-action="stop-answer" aria-label="Stop the answer" title="Stop the answer">■</button>' : '<button class="send-button" type="submit" aria-label="Send" title="Send">↑</button>'}
       </div></form>`;
   }
   function autoResize(t) { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 220)}px`; }
@@ -553,6 +577,7 @@
     const body = m.text ? md(m.text) : '';
     return `<article class="message-row ${role}"><div class="message-avatar" aria-hidden="true">${role === 'assistant' ? 'E' : 'You'}</div>
       <div class="message-content"><div class="message-author">${role === 'assistant' ? 'EduCator' : 'You'}</div><div class="message-bubble">${body}${files}</div>
+      ${role === 'assistant' && m.error ? '<div class="message-actions"><button type="button" class="retry-button" data-action="retry-message">↻ Try again</button></div>' : ''}
       ${role === 'assistant' && !m.error ? `<div class="message-actions"><button type="button" data-action="copy-answer">Copy answer</button>${'speechSynthesis' in window ? '<button type="button" class="listen-button" data-action="listen">🔊 Listen</button>' : ''}</div>` : ''}</div></article>`;
   }
   function appendMessage(m, { animate = true } = {}) {
@@ -674,7 +699,7 @@
       <div id="messages" class="messages" role="log" aria-live="polite">${empty ? `<div class="chat-empty"><h2>${nb ? `${esc(nb.icon)} New ${esc(nb.name)} session` : 'New chat'}</h2><p>Ask anything to get started.</p></div>` : ''}</div>
       <div class="chat-compose-area">${composer('chat', nb ? `Ask your ${nb.name} tutor…` : 'Ask a follow-up…')}</div></div>`;
     chat.messages.forEach((m) => appendMessage(m, { animate: false }));
-    renderHintBar(chat); renderTip(chat);
+    renderHintBar(chat); renderTip(chat); renderEditButton(chat);
     showBriefIfReturning(nb, chat);
     const box = $('#messages'); box.scrollTop = box.scrollHeight;
     if (streaming && streaming.chatId === chat.id) { paintLive(); pinQuestion(); }
@@ -709,29 +734,65 @@
       (spacer ? (h) => spacer.insertAdjacentHTML('beforebegin', h) : (h) => box.insertAdjacentHTML('beforeend', h))('<article class="message-row assistant live-row msg-in"><div class="message-avatar" aria-hidden="true">E</div><div class="message-content"><div class="message-author">EduCator</div><div class="message-bubble streaming"></div></div></article>');
       row = box.querySelector('.live-row');
     }
-    row.querySelector('.message-bubble').innerHTML = streaming.text ? md(stripReady(streaming.text)) : '<span class="typing-indicator"><i></i><i></i><i></i></span>';
+    const shown = stripReady(streaming.text.slice(0, streaming.shown)).replace(/\[\[[A-Z_:0-9 ]*\]?$/, '');
+    row.querySelector('.message-bubble').innerHTML = shown ? md(shown) : '<span class="typing-indicator"><i></i><i></i><i></i></span>';
     updateSpacer();
   }
 
-  async function sendMessage(chat, text, attachments = []) {
+  // Typewriter reveal: text arrives from the server in chunks; it is shown a few characters per frame
+  // so the answer visibly writes itself, speeding up when it falls behind.
+  function startReveal() {
+    const s = streaming; if (!s || s.timer) return;
+    s.timer = document.hidden ? setTimeout(revealTick, 30) : requestAnimationFrame(revealTick);
+  }
+  function revealTick() {
+    const s = streaming; if (!s) return; s.timer = 0;
+    const gap = s.text.length - s.shown;
+    if (gap > 0) {
+      s.shown = reduceMotion() || document.hidden ? s.text.length : Math.min(s.text.length, s.shown + Math.max(2, Math.ceil(gap / 40)));
+      paintLive();
+    }
+    if (s.text.length > s.shown) startReveal(); else if (s.finished) s.revealed?.();
+  }
+  function setBusyButtons(on) {
+    document.querySelectorAll('.composer .send-button').forEach((b) => {
+      if (on) { b.type = 'button'; b.dataset.action = 'stop-answer'; b.textContent = '■'; b.classList.add('stop'); b.setAttribute('aria-label', 'Stop the answer'); b.title = 'Stop the answer'; }
+      else { b.type = 'submit'; delete b.dataset.action; b.textContent = '↑'; b.classList.remove('stop'); b.setAttribute('aria-label', 'Send'); b.title = 'Send'; }
+      b.disabled = false;
+    });
+  }
+  // "Edit" on your latest question puts it back in the box (removing it and its answer) so you can fix and resend it.
+  function renderEditButton(chat) {
+    const box = $('#messages'); if (!box) return;
+    box.querySelectorAll('.user-actions').forEach((x) => x.remove());
+    if (busy) return;
+    const rows = box.querySelectorAll('.message-row.user'), row = rows[rows.length - 1]; if (!row) return;
+    row.querySelector('.message-content').insertAdjacentHTML('beforeend', '<div class="message-actions user-actions"><button type="button" data-action="edit-last" title="Edit and resend this question">✎ Edit</button></div>');
+  }
+
+  async function sendMessage(chat, text, attachments = [], { resend = false } = {}) {
     if (busy) { toast('Please wait for the current answer to finish.'); return; }
-    const question = text || (attachments.length === 1 ? 'Please review the attached file and help me understand it.' : 'Please review the attached files and help me understand them.');
     const nb = chat.notebookId ? findNb(chat.notebookId) : null;
-    if (!chat.messages.length && chat.title === 'New conversation') chat.title = titleFrom(text || attachments[0]?.name || 'Attached question');
-    const userMessage = { role: 'user', text: question, attachments };
-    chat.messages.push(userMessage); chat.updatedAt = Date.now(); logActivity();
+    if (!resend) {
+      const question = text || (attachments.length === 1 ? 'Please review the attached file and help me understand it.' : 'Please review the attached files and help me understand them.');
+      if (!chat.messages.length && chat.title === 'New conversation') chat.title = titleFrom(text || attachments[0]?.name || 'Attached question');
+      const userMessage = { role: 'user', text: question, attachments };
+      chat.messages.push(userMessage); logActivity();
+      if (route.view === 'chat' && route.chatId === chat.id) { $('#messages .chat-empty')?.remove(); appendMessage(userMessage); renderCrumbs(nb, chat, null); }
+    }
+    chat.updatedAt = Date.now();
     if (nb) { nb.lastStudiedAt = Date.now(); }
     save();
-    if (route.view === 'chat' && route.chatId === chat.id) { $('#messages .chat-empty')?.remove(); appendMessage(userMessage); renderCrumbs(nb, chat, null); }
     renderSidebar(nb, chat);
-    busy = true; document.querySelectorAll('.send-button').forEach((b) => { b.disabled = true; }); $('#messages .hint-bar')?.remove(); $('#messages .tip-card')?.remove();
-    streaming = { chatId: chat.id, text: '' }; paintLive(); pinQuestion();
+    busy = true; setBusyButtons(true); $('#messages .hint-bar')?.remove(); $('#messages .tip-card')?.remove(); $('#messages .user-actions')?.remove();
+    const controller = new AbortController();
+    streaming = { chatId: chat.id, text: '', shown: 0, controller }; paintLive(); pinQuestion();
     let answer = null;
     try {
-      const history = chat.messages.slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
-      const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, stream: true, context: nb ? notebookContext(nb, chat) : [learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
+      const history = chat.messages.filter((m) => !m.error).slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
+      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history, stream: true, context: nb ? notebookContext(nb, chat) : [learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `The service returned an error (${response.status}).`); }
-      const add = (t) => { streaming.text += t; if (!frame) frame = requestAnimationFrame(paintLive); };
+      const add = (t) => { streaming.text += t; startReveal(); };
       let failure = '';
       if ((response.headers.get('Content-Type') || '').includes('ndjson') && response.body) {
         const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
@@ -742,13 +803,23 @@
         const data = await response.json().catch(() => ({})); if (typeof data.answer === 'string') add(data.answer);
       }
       if (!streaming.text.trim()) throw new Error(failure || 'No answer came back. Please try again.');
+      // Let the typewriter finish before the answer is saved (Stop skips ahead).
+      streaming.finished = true;
+      if (streaming.shown < streaming.text.length) await new Promise((resolve) => { streaming.revealed = resolve; startReveal(); });
       if (streaming.text.includes(READY_TOKEN) && chat.lessonId) { chat.readyForQuiz = true; chat.readyAt = Date.now(); }
       const pointed = streaming.text.match(/\[\[LESSON:?\s*(\d+)\]\]/);
       if (pointed && nb?.plan && !chat.lessonId) { const l = nb.plan.lessons[Number(pointed[1]) - 1]; if (l) chat.lessonMatch = { lessonId: l.id, at: chat.messages.length + 1, by: 'tutor' }; }
-      answer = { role: 'assistant', text: stripReady(streaming.text).trim() + (failure ? `\n\n_${failure}_` : ''), attachments: [] };
+      answer = { role: 'assistant', text: stripReady(streaming.text).trim() + (failure ? `\n\n_${failure}_` : '') + (streaming.stopped ? '\n\n_You stopped this answer._' : ''), attachments: [] };
       chat.messages.push(answer);
     } catch (error) {
-      answer = { role: 'assistant', error: true, text: error instanceof TypeError ? 'Could not reach the learning service. Check your connection and try again.' : error.message, attachments: [] };
+      if (controller.signal.aborted) {
+        // Stopped by the learner: keep whatever was written so far.
+        const partial = stripReady(streaming?.text || '').trim();
+        answer = partial ? { role: 'assistant', text: `${partial}\n\n_You stopped this answer._`, attachments: [] } : { role: 'assistant', error: true, text: 'You stopped this answer before it started.', attachments: [] };
+        if (partial) chat.messages.push(answer);
+      } else answer = { role: 'assistant', error: true, text: error instanceof TypeError ? 'Could not reach the learning service. Check your connection and try again.' : error.message, attachments: [] };
+      // Failed answers stay in the chat (with a Try again button) but are never sent back to the tutor.
+      if (answer.error) chat.messages.push(answer);
     } finally {
       if (frame) cancelAnimationFrame(frame); frame = 0;
       streaming = null; busy = false;
@@ -758,7 +829,7 @@
         // so the question stays pinned at the top.
         const box = $('#messages'), keep = box.scrollTop, q = [...box.querySelectorAll('.message-row.user')].pop(), qTop = q?.offsetTop || 0;
         appendMessage(answer, { animate: false }); box.querySelector('.live-row')?.remove();
-        renderHintBar(chat); updateSpacer(); box.scrollTop = keep + ((q?.offsetTop || 0) - qTop);
+        renderHintBar(chat); renderEditButton(chat); updateSpacer(); box.scrollTop = keep + ((q?.offsetTop || 0) - qTop);
         refreshLessonBanner(chat);
       }
       if (!answer.error) renderTip(chat);
@@ -768,7 +839,7 @@
         else if (chat.messages.filter((m) => m.role === 'user').length - (chat.analyzedN || 0) >= 6) analyzeSession(nb, chat);
       }
       if (nb) renderSidebar(nb, route.view === 'chat' ? chats.find((c) => c.id === route.chatId) : null);
-      document.querySelectorAll('.send-button').forEach((b) => { b.disabled = false; });
+      setBusyButtons(false);
     }
   }
 
@@ -1223,11 +1294,11 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
   // ---------- Views: notebook ----------
   function nextLessonCard(nb) {
     const key = `plan:${nb.id}`;
-    if (jobs[key]) return `<div class="card next-up loading"><div class="spinner"></div><div><h3>Building your learning plan…</h3><p>Your tutor is designing lessons around your goal and level. This usually takes 10–30 seconds.</p></div></div>`;
+    if (jobs[key]) return `<div class="card next-up loading"><div class="spinner"></div><div><h3>Building your learning plan…</h3><p>${stepsHtml(key, 'plan')}</p></div></div>`;
     if (!nb.plan) {
       const err = jobErrors[key] ? `<p class="error-text">${esc(jobErrors[key])}</p>` : '';
       const diag = diagnosticOf(nb), done = diagnosticSummary(nb);
-      if (jobs[`quiz:${nb.id}`]) return `<div class="card next-up loading"><div class="spinner"></div><div><h3>Writing your diagnostic…</h3><p>This usually takes 10–20 seconds.</p></div></div>`;
+      if (jobs[`quiz:${nb.id}`]) return `<div class="card next-up loading"><div class="spinner"></div><div><h3>Writing your diagnostic…</h3><p>${stepsHtml(`quiz:${nb.id}`, 'diagnostic')}</p></div></div>`;
       if (done) return `<div class="card next-up"><div><span class="eyebrow">Diagnostic done · ${done.attempt.score}/${done.attempt.total}</span><h3>Build your learning plan</h3><p>${done.assessment ? `${esc(done.assessment.headline)} ` : ''}Your plan will start where your diagnostic says you are and focus on what you're struggling with.</p>${err}</div><button type="button" class="btn btn-primary btn-lg" data-action="generate-plan">✦ Build my plan</button></div>`;
       if (diag) return `<div class="card next-up"><div><span class="eyebrow">Step 1</span><h3>Finish your diagnostic</h3><p>You're partway through. Finish it so your plan starts in the right place.</p></div><a class="btn btn-primary btn-lg" href="#/nb/${nb.id}/quiz/${diag.id}">Continue diagnostic →</a></div>`;
       return `<div class="card next-up"><div><span class="eyebrow">Recommended first step</span><h3>Take a quick diagnostic</h3><p>8 questions to find what you already know, so your learning plan starts in the right place.</p>${err}</div>
@@ -1271,7 +1342,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
   const SELF_REPORT = { matches: 'Matches what you told me', partly: 'Partly matches what you told me', differs: 'Different from what you expected' };
   function assessmentHtml(nb, quiz, attempt) {
     const key = `assess:${quiz.id}`;
-    if (jobs[key]) return `<div class="assessment loading"><div class="spinner"></div><div><strong>Your tutor is reviewing your answers…</strong><p>${quiz.kind === 'diagnostic' ? `Comparing your results with what you told us about ${esc(nb.name)}.` : 'Comparing them with everything it knows about you'}${nb.plan ? ', then adapting your plan.' : '.'}</p></div></div>`;
+    if (jobs[key]) return `<div class="assessment loading"><div class="spinner"></div><div><strong>Your tutor is reviewing your answers…</strong><p>${stepsHtml(key, 'review')}</p></div></div>`;
     const as = attempt.assessment;
     if (!as) return `<div class="assessment empty"><p>${jobErrors[key] ? esc(jobErrors[key]) : 'Get your tutor’s take on these results.'}</p><button type="button" class="btn btn-soft" data-action="retry-assessment">${jobErrors[key] ? 'Try again' : 'Review my results'}</button></div>`;
     const list = (title, items, cls) => (items.length ? `<div class="assess-list ${cls}"><h4>${title}</h4><ul>${items.map((x) => `<li>${mdInline(x)}</li>`).join('')}</ul></div>` : '');
@@ -1328,7 +1399,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
         ${lessonMap(nb)}
         <p class="plan-rule">Each lesson completes after a real session with your tutor and a passed lesson quiz (70%+).</p>
         <div class="hero-actions"><button type="button" class="btn btn-ghost" data-action="regenerate-plan">↻ Regenerate plan</button></div></header>
-      ${jobs[`adapt:${nb.id}`] ? '<div class="adapt-banner working"><span class="spinner sm"></span><div><strong>Your tutor is adapting this plan…</strong><p>Using your latest results. Lessons you haven’t started may change.</p></div></div>' : ''}
+      ${jobs[`adapt:${nb.id}`] ? `<div class="adapt-banner working"><span class="spinner sm"></span><div><strong>Your tutor is adapting this plan…</strong><p>${stepsHtml(`adapt:${nb.id}`, 'adapt')} Lessons you haven’t started may change.</p></div></div>` : ''}
       ${(() => { const u = (nb.updates || []).find((x) => x.planChanged); return u && !jobs[`adapt:${nb.id}`] ? `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">🔄</span><div><strong>Adapted ${timeAgo(u.at).toLowerCase()} after ${esc(u.source)}</strong><p>${mdInline(u.planNote)}</p></div></div>` : ''; })()}
       <ol class="lesson-list">${nb.plan.lessons.map((l, i) => {
         const session = chats.find((c) => c.lessonId === l.id), st = lessonState(nb, l);
@@ -1352,7 +1423,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     const lessons = nb.plan?.lessons || [];
     el.view.innerHTML = `<div class="page narrow">
       <header class="page-hero"><span class="eyebrow">Quizzes</span><h1>Test what you <em>know</em></h1><p class="lead">Quizzes are generated for your level and plan. Each answer is explained, and your tutor uses your results to focus future sessions.</p></header>
-      ${job ? `<div class="card next-up loading"><div class="spinner"></div><div><h3>Writing your quiz…</h3><p>Creating ${job.count} new questions${job.kind === 'diagnostic' ? ' to check your level' : job.lessonId ? ' covering every objective of the lesson' : ''}, then checking each one. This usually takes 15–30 seconds.</p></div></div>` : `
+      ${job ? `<div class="card next-up loading"><div class="spinner"></div><div><h3>Writing your quiz…</h3><p>${job.count} new questions${job.kind === 'diagnostic' ? ' to check your level' : job.lessonId ? ' covering every goal of the lesson' : ''}. ${stepsHtml(key, job.kind === 'diagnostic' ? 'diagnostic' : 'quiz')}</p></div></div>` : `
       <form class="card form quiz-gen" data-form="quiz">
         <h3>New quiz</h3>
         <div class="field-row three">
@@ -1739,7 +1810,7 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
       ['hints', '💡', 'Hint buttons', 'Under every tutor reply: a nudge, a bigger hint, or a similar example.', ''],
       ['listen', '🔊', 'Listen', 'Have any answer read aloud, with math spoken in words.', ''],
       ['voice', '🎙', 'Speak', 'Ask your question out loud instead of typing.', ''],
-      ['style', '💬', 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', ''],
+      ['style', '💬', 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', '#/account'],
       ['report', '📄', 'Progress report', 'A one-page summary to share with a parent or teacher.', `#/nb/${nb.id}/report`]
     ].filter(([id]) => !f[id]).slice(0, 3);
     if (!tools.length) return '';
@@ -1933,7 +2004,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     const key = `material:${nb.id}`, mats = nb.materials || [];
     el.view.innerHTML = `<div class="page narrow">
       <header class="page-hero"><span class="eyebrow">Class materials</span><h1>Teach it <em>your class’s</em> way</h1><p class="lead">Upload a syllabus, class notes, slides, or a study guide (photo, PDF, or text, up to 1 MB). Your tutor turns it into study notes, adapts your learning plan to follow your class, and uses its terms, order, and emphasis in every session and quiz.</p></header>
-      <div class="upload-zone${jobs[key] ? ' working' : ''}">${jobs[key] ? `<span class="spinner"></span><div><strong>Reading ${esc(jobs[key])}…</strong><p>This usually takes 10–30 seconds.</p></div>` : '<span class="upload-icon" aria-hidden="true">📎</span><div><strong>Add class material</strong><p>Images, PDFs, or text files.</p></div><button type="button" class="btn btn-primary" data-action="upload-material">Choose a file</button>'}</div>
+      <div class="upload-zone${jobs[key] ? ' working' : ''}">${jobs[key] ? `<span class="spinner"></span><div><strong>Reading ${esc(jobs[key])}…</strong><p>${stepsHtml(key, 'material')}</p></div>` : '<span class="upload-icon" aria-hidden="true">📎</span><div><strong>Add class material</strong><p>Images, PDFs, or text files.</p></div><button type="button" class="btn btn-primary" data-action="upload-material">Choose a file</button>'}</div>
       ${jobErrors[key] ? `<p class="error-text">${esc(jobErrors[key])}</p>` : ''}
       ${(() => { const m = mats[0]; if (!m || !nb.plan) return ''; if (jobs[`matadapt:${m.id}`]) return `<div class="adapt-banner working"><span class="spinner sm"></span><div><strong>Adapting your plan to “${esc(m.title)}”…</strong><p>Matching your lessons to your class’s order, terms, and topics.</p></div></div>`;
         const ad = m.adaptation; if (!ad) return ''; return `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">🔄</span><div><strong>${ad.planChanged ? 'Your plan now follows your class' : 'Your plan already matches your class'}</strong><p>${mdInline(ad.planNote || ad.summary)}</p>${ad.planChanged ? `<a class="btn btn-soft btn-sm" href="#/nb/${nb.id}/plan">See the updated plan →</a>` : ''}</div></div>`; })()}
@@ -2036,6 +2107,28 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     template: (t) => { draftTemplate = TEMPLATES[t.dataset.key]; go('#/notebooks/new'); },
     'rename-chat': (t) => { const chat = chats.find((c) => c.id === t.dataset.id); if (!chat) return; showDialog({ title: 'Rename conversation', label: 'Conversation name', value: chat.title, saveText: 'Save name', onSave: (v) => { chat.title = v; save(); render(true); } }); },
     'delete-chat': (t) => deleteChat(t.dataset.id),
+    'stop-answer': () => {
+      const s = streaming; if (!s) return;
+      // Already received but still typing: stop right where it is.
+      if (s.finished) { s.stopped = true; s.text = s.text.slice(0, s.shown); s.revealed?.(); } else s.controller?.abort();
+    },
+    'retry-message': () => {
+      const chat = chats.find((c) => c.id === route.chatId); if (!chat || busy) return;
+      while (chat.messages.length && chat.messages[chat.messages.length - 1].error) chat.messages.pop();
+      if (!chat.messages.length || chat.messages[chat.messages.length - 1].role !== 'user') return;
+      save(); render(true); sendMessage(chat, '', [], { resend: true });
+    },
+    'edit-last': () => {
+      const chat = chats.find((c) => c.id === route.chatId); if (!chat || busy) return;
+      let i = chat.messages.length - 1; while (i >= 0 && chat.messages[i].role !== 'user') i--; if (i < 0) return;
+      const m = chat.messages[i];
+      chat.messages = chat.messages.slice(0, i); chat.readyForQuiz = chat.readyForQuiz && i > 0 ? chat.readyForQuiz : false; save(); render(true);
+      const t = $('#composer-chat'); if (!t) return;
+      t.value = m.text || ''; autoResize(t);
+      pendingFiles = (m.attachments || []).map((f) => ({ ...f })); renderAttachments();
+      t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+    },
+    'toggle-sidebar': () => setSidebarCollapsed(!document.body.classList.contains('sb-collapsed')),
     'sign-out': () => showDialog({ title: 'Sign out?', label: 'Your chats and notebooks stay saved on this device for when you come back.', confirm: true, saveText: 'Sign out', onSave: signOut }),
     'clear-chats': () => {
       if (!generalChats().length) return toast('There are no chats to clear.');
@@ -2237,15 +2330,20 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   // ---------- Chrome ----------
   function applyFont(theme) {
     const selected = FONTS[theme] ? theme : 'rounded';
-    document.documentElement.style.setProperty('--chat-font', FONTS[selected]); el.font.value = selected;
+    document.documentElement.style.setProperty('--chat-font', FONTS[selected]);
     try { localStorage.setItem(KEYS.font, selected); } catch {}
   }
-  el.font.addEventListener('change', () => applyFont(el.font.value));
-  const styleSelect = $('#explainStyle');
-  if (styleSelect) {
-    styleSelect.value = explainStyle();
-    styleSelect.addEventListener('change', () => { markUsed('style'); try { localStorage.setItem(KEYS.style, styleSelect.value); } catch {} toast(`Your tutor will now explain things: ${STYLES[styleSelect.value].toLowerCase()}.`); });
+  // The sidebar can be hidden on wide screens; the choice is remembered.
+  const SIDEBAR_KEY = 'educator.sidebar.v1';
+  function setSidebarCollapsed(on) {
+    document.body.classList.toggle('sb-collapsed', on);
+    const t = $('#toggleSidebar'); if (t) { t.setAttribute('aria-expanded', String(!on)); t.title = on ? 'Show the sidebar (Ctrl + \\)' : 'Hide the sidebar (Ctrl + \\)'; t.setAttribute('aria-label', on ? 'Show the sidebar' : 'Hide the sidebar'); }
+    try { localStorage.setItem(SIDEBAR_KEY, on ? '1' : '0'); } catch {}
   }
+  $('#toggleSidebar')?.addEventListener('click', () => setSidebarCollapsed(!document.body.classList.contains('sb-collapsed')));
+  $('#hideSidebar')?.addEventListener('click', () => setSidebarCollapsed(true));
+  document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === '\\') { e.preventDefault(); setSidebarCollapsed(!document.body.classList.contains('sb-collapsed')); } });
+  setSidebarCollapsed(localStorage.getItem(SIDEBAR_KEY) === '1');
   $('#openSidebar').addEventListener('click', openSidebar);
   $('#closeSidebar').addEventListener('click', closeSidebar);
   el.scrim.addEventListener('click', closeSidebar);
@@ -2255,8 +2353,15 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     const prof = savedProfiles().find((x) => x.id === account.id) || account;
     const local = account.provider === 'local';
     el.view.innerHTML = `<div class="page account-page">
-      <header class="page-hero"><span class="eyebrow">Account</span><div class="auth-who">${avatarHtml(account, 'lg')}<h1>${esc(account.name || 'You')}</h1></div>
+      <header class="page-hero"><span class="eyebrow">Account &amp; preferences</span><div class="auth-who">${avatarHtml(account, 'lg')}<h1>${esc(account.name || 'You')}</h1></div>
         <p class="lead">${local ? 'A profile saved on this device. Your tutor calls you ' + esc(firstName()) + '.' : `Signed in with Google${account.email ? ` as ${esc(account.email)}` : ''}.`}</p></header>
+      <section class="account-card" id="prefs"><h2>Preferences</h2>
+        <div class="pref-grid">
+          <label class="pref"><span><strong>💡 How your tutor explains</strong><small>Applies to every chat and lesson.</small></span>
+            <select id="prefStyle">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${explainStyle() === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+          <label class="pref"><span><strong>Aa Chat font</strong><small>“Extra clear” is easiest to read.</small></span>
+            <select id="prefFont">${[['rounded', 'Rounded'], ['sans', 'Modern'], ['serif', 'Bookish'], ['readable', 'Extra clear']].map(([k, v]) => `<option value="${k}"${(localStorage.getItem(KEYS.font) || 'rounded') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+        </div></section>
       ${local ? `<section class="account-card"><h2>Change password</h2>
         <form class="auth-form" id="changePwForm">
           <input type="text" class="sr-only" autocomplete="username" value="${esc(account.name)}" tabindex="-1" aria-hidden="true">
@@ -2276,6 +2381,8 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       : '<section class="account-card"><h2>Password</h2><p class="muted-copy">Your password is managed by your Google account. To change it, go to your Google Account settings.</p></section>'}
       <section class="account-card"><h2>Sign out</h2><p class="muted-copy">Your chats and notebooks stay saved on this device for when you come back.</p><button type="button" class="btn btn-ghost" data-action="sign-out">Sign out</button></section>
     </div>`;
+    $('#prefStyle').addEventListener('change', (e) => { markUsed('style'); try { localStorage.setItem(KEYS.style, e.target.value); } catch {} toast(`Your tutor will now explain things: ${STYLES[e.target.value].toLowerCase()}.`); });
+    $('#prefFont').addEventListener('change', (e) => { applyFont(e.target.value); toast('Chat font updated.'); });
     if (!local) return;
     const verify = async (pwInput, errEl) => {
       const ok = await checkPassword(pwInput.value, (savedProfiles().find((x) => x.id === account.id) || {}).pw);
@@ -2315,7 +2422,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     : `<span class="avatar ${cls}" aria-hidden="true">${esc((p.firstName || p.name || '?').trim().charAt(0).toUpperCase() || '?')}</span>`;
   function renderAccountChip() {
     const box = $('#accountChip'); if (!box || !account) return;
-    box.innerHTML = `<a class="account-link" href="#/account" title="Account and password">${avatarHtml(account)}<div class="account-meta"><strong>${esc(account.name || 'Guest')}</strong><small>${esc(account.provider === 'google' ? account.email || 'Google account' : 'Account & password')}</small></div></a><button type="button" class="sb-link" data-action="sign-out">Sign out</button>`;
+    box.innerHTML = `<a class="account-link" href="#/account" title="Account and password">${avatarHtml(account)}<div class="account-meta"><strong>${esc(account.name || 'Guest')}</strong><small>${esc(account.provider === 'google' ? account.email || 'Google account' : 'Settings')}</small></div></a><button type="button" class="sb-link" data-action="sign-out">Sign out</button>`;
   }
   function showLogin() {
     document.body.dataset.auth = 'out';

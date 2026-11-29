@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=DM+Sans:wght@400;500;600;700&family=Lora:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="../../vendor/katex/katex.min.css">
-  <link rel="stylesheet" href="../../app.css?v=25">
+  <link rel="stylesheet" href="../../app.css?v=26">
   <script defer src="../../vendor/katex/katex.min.js"></script>
-  <script defer src="../../markdown.js?v=25"></script>
-  <script defer src="../../app.js?v=25"></script>
+  <script defer src="../../markdown.js?v=26"></script>
+  <script defer src="../../app.js?v=26"></script>
 </head>
 <body data-mode="general">
   <div class="app-shell">
@@ -31,9 +31,9 @@
     <section class="workspace">
       <header class="topbar">
         <button id="openSidebar" class="icon-button mobile-only" type="button" aria-label="Open navigation">☰</button>
+        <button id="toggleSidebar" class="icon-button desktop-only sb-toggle" type="button" aria-label="Hide the sidebar" aria-expanded="true" title="Hide the sidebar (Ctrl + \)"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.8"/></svg></button>
         <nav id="crumbs" class="crumbs" aria-label="Breadcrumb"></nav>
-        <label class="font-picker style-picker" title="How your tutor explains things"><span aria-hidden="true">💡</span><select id="explainStyle" aria-label="Explanation style"><option value="balanced">Balanced</option><option value="steps">Step by step</option><option value="visual">Visual &amp; analogies</option><option value="examples">Real-world examples</option><option value="concise">Short &amp; direct</option></select></label>
-        <label class="font-picker" title="Chat font"><span aria-hidden="true">Aa</span><select id="fontTheme" aria-label="Chat font"><option value="rounded">Rounded</option><option value="sans">Modern</option><option value="serif">Bookish</option><option value="readable">Extra clear</option></select></label>
+        <a class="icon-button pref-link" href="#/account" title="Preferences" aria-label="Preferences">⚙</a>
       </header>
       <main id="view" class="view" tabindex="-1"></main>
     </section>
