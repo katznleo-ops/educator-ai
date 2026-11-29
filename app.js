@@ -914,8 +914,10 @@ If their question is covered by a lesson they have not finished, answer briefly,
     return out;
   }
 
-  async function generateJSON(prompt, context, attachments = []) {
-    const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context }) });
+  // tier 'deep' asks the server for the stronger Flash models (plans, reviews, diagnostics, reading files);
+  // everything else uses the fast Flash Lite models.
+  async function generateJSON(prompt, context, attachments = [], { tier = 'light' } = {}) {
+    const response = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', text: prompt, ...(attachments.length ? { attachments } : {}) }], format: 'json', context, tier }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `The service returned an error (${response.status}).`);
     let raw = String(data.answer || '').trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -1047,7 +1049,7 @@ Plan rules: never include or change completed lessons. Keep lessons marked IN PR
     adaptQueue[nb.id] = (adaptQueue[nb.id] || Promise.resolve()).then(async () => {
       try {
         const isDiag = event.type === 'quiz' && event.quiz.kind === 'diagnostic';
-        const [raw, selfReport] = await Promise.all([generateJSON(adaptPrompt(nb, event), ''), isDiag ? decideSelfReport(nb, event.quiz, event.attempt) : null]);
+        const [raw, selfReport] = await Promise.all([generateJSON(adaptPrompt(nb, event), '', [], { tier: 'deep' }), isDiag ? decideSelfReport(nb, event.quiz, event.attempt) : null]);
         const result = normalizeAdapt(raw, !!nb.plan);
         if (result && selfReport) result.assessment.selfReport = selfReport;
         if (!result) throw new Error('Your tutor could not review this. Please try again.');
@@ -1106,7 +1108,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     const key = `plan:${nb.id}`; if (jobs[key]) return;
     jobs[key] = true; delete jobErrors[key]; refreshIf(nb.id);
     try {
-      const plan = normalizePlan(await generateJSON(planPrompt(nb), notebookContext({ ...nb, plan: null })));
+      const plan = normalizePlan(await generateJSON(planPrompt(nb), notebookContext({ ...nb, plan: null }), [], { tier: 'deep' }));
       if (!plan) throw new Error('The plan came back incomplete. Please try again.');
       // Lessons with the same title as before keep their id (so lesson chats, quizzes, and mastery stay linked)
       // and their completion state.
@@ -1212,7 +1214,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     if (!(route.nbId === nb.id && route.view === 'nb-quizzes')) go(`#/nb/${nb.id}/quizzes`); else render(true);
     try {
       if (opts.difficulty === 'auto') opts.difficulty = await chooseDifficulty(nb, opts);
-      const quiz = normalizeQuiz(await generateJSON(quizPrompt(nb, opts), notebookContext(nb)), opts);
+      const quiz = normalizeQuiz(await generateJSON(quizPrompt(nb, opts), notebookContext(nb), [], { tier: opts.kind === 'diagnostic' || opts.kind === 'final' ? 'deep' : 'light' }), opts);
       if (!quiz) throw new Error('The quiz came back incomplete. Please try again.');
       const targets = coverageTargets(nb, opts), asked = askedBefore(nb, opts);
       const original = quiz.questions.slice();
@@ -2033,7 +2035,7 @@ Make 10 to 14 cards. Mix definitions, "why" questions, and quick problems. Put e
     const prompt = `I'm uploading class material ("${file.name}") for my notebook "${nb.name}" (${gradeLabel(nb) || 'my level'}). Read it carefully and turn it into study notes my tutor can use in every session.
 Return JSON with exactly this shape: {"title": string (short name for this material), "summary": string (Markdown study notes, at most about 1200 characters: what it covers, key terms and definitions, formulas or rules, the order topics are taught in, and what the teacher seems to emphasize), "topics": [3-8 short strings]}`;
     try {
-      const d = await generateJSON(prompt, '', [{ name: data.name, type: data.type, data: data.data, size: data.size }]);
+      const d = await generateJSON(prompt, '', [{ name: data.name, type: data.type, data: data.data, size: data.size }], { tier: 'deep' });
       const summary = str(d?.summary, 1800); if (!summary) throw new Error('Your tutor could not read that file. Try a clearer photo, a PDF, or a text file.');
       (nb.materials ||= []).unshift({ id: uid(), name: file.name, type: file.type, title: str(d.title, 100) || file.name, summary, topics: listOf(d.topics, 8, 80), at: Date.now(), covers: [] });
       nb.updatedAt = Date.now(); save();
