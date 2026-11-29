@@ -47,6 +47,7 @@ const modelChain=(tier)=>[...new Set(tier==='deep'?[...DEEP_MODELS(),...LIGHT_MO
 // If a listed name doesn't exist for this key (404), look for the real ID with the same start,
 // e.g. "gemini-3-flash" → "gemini-3-flash-preview". Learned names are remembered.
 const resolvedNames={};
+const noThinking=new Set(); // models that rejected the thinking setting (remembered; they get none)
 let discovered=null,discoveredAt=0;
 async function discoverModels(apiKey){
   if(discovered&&Date.now()-discoveredAt<6*3600e3)return discovered;
@@ -147,8 +148,11 @@ export default async function handler(req,res){
   const tier=body?.tier==='deep'||checks.hard===true||(checks.hard===null&&!json&&bulky)?'deep':'light';
   const system=(json?JSON_PROMPT:SYSTEM_PROMPT)+(context?`\n\n--- Learner context ---\n${context}`:'')+(guard?`\n\n--- Checks on the learner's latest message ---\n${guard}`:'');
   const endpointFor=(m)=>`${GEMINI_BASE}/models/${encodeURIComponent(m)}:${stream?'streamGenerateContent?alt=sse':'generateContent'}`;
-  const generationConfig=json?{temperature:0.6,maxOutputTokens:8192,responseMimeType:'application/json'}:{temperature:0.45,maxOutputTokens:4096};
-  const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig});
+  // Thinking models (Gemini 3 / 3.x Flash) reason privately before answering; left alone they can think for
+  // minutes and use up the output allowance. Keep thinking short: lessons are taught step by step anyway.
+  const baseConfig=json?{temperature:0.6,maxOutputTokens:tier==='deep'?16384:8192,responseMimeType:'application/json'}:{temperature:0.45,maxOutputTokens:4096};
+  const thinkingFor=(m)=>/gemini-2\.5/.test(m)?{thinkingBudget:/lite/.test(m)?0:(tier==='deep'?2048:512)}:/gemini-[3-9]/.test(m)?{thinkingLevel:'low'}:null;
+  const payloadFor=(m)=>{const t=noThinking.has(m)?null:thinkingFor(m);return JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig:t?{...baseConfig,thinkingConfig:t}:baseConfig})};
   const textOf=(chunk)=>(chunk?.candidates?.[0]?.content?.parts||[]).filter(part=>!part.thought).map(part=>part.text||'').join('');
   try{
     // Each attempt gets a deadline (until the first response for chat, until the whole answer for plans and quizzes).
@@ -157,7 +161,11 @@ export default async function handler(req,res){
     let current=null;
     const request=async(m)=>{
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),deadline),t0=Date.now();current={ctl,timer,t0};
-      try{const r=await fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payload,signal:ctl.signal});if(stream)clearTimeout(timer);return r}
+      try{
+        let r=await fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payloadFor(m),signal:ctl.signal});
+        // A model that doesn't accept the thinking setting: ask again without it.
+        if(r.status===400&&!noThinking.has(m)&&thinkingFor(m)){const e=await r.clone().json().catch(()=>null);if(/thinking/i.test(e?.error?.message||'')){noThinking.add(m);console.warn('[educator]',m,'rejected the thinking setting; retrying without it');r=await fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payloadFor(m),signal:ctl.signal})}}
+        if(stream)clearTimeout(timer);return r}
       catch(error){clearTimeout(timer);console.warn('[educator] model',m,ctl.signal.aborted?`gave no answer within ${deadline/1000}s`:`request failed (${String(error.message||error)})`);return new Response(null,{status:504})}
     };
     const started=Date.now(),chain=modelChain(tier),tried=new Set();let served='',upstream=null;
