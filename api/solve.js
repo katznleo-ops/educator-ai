@@ -28,6 +28,40 @@ const JSON_PROMPT='You are EduCator, an expert curriculum designer and tutor. Yo
 const MAX_CONTEXT_LENGTH = 12000;
 const ALLOWED_MIME = new Set(['image/jpeg','image/png','image/webp','image/gif','application/pdf','text/plain','text/markdown','text/csv']);
 function send(res,status,body){res.setHeader('X-EduCator-Commit',COMMIT);return res.status(status).json(body)}
+
+// ---------- Model fallback chain ----------
+// GEMINI_MODEL is tried first. If it is rate-limited (429), overloaded (500/503/504) or unavailable (404),
+// the next model is tried: first GEMINI_FALLBACK_MODELS (comma-separated, optional), then models this key
+// can use, found automatically (set GEMINI_FALLBACK_MODELS=none to turn that off).
+const GEMINI_BASE='https://generativelanguage.googleapis.com/v1beta';
+const FALLBACK_STATUSES=new Set([404,429,500,503,504]);
+const MAX_MODELS_TRIED=5, CHAIN_TIME_BUDGET_MS=45000;
+let discovered=null,discoveredAt=0;
+function rankModel(name){
+  // Prefer fast general models: flash, then flash-lite, then pro; newer versions first.
+  const family=/flash-lite/.test(name)?1:/flash/.test(name)?0:/pro/.test(name)?2:3;
+  const version=Number((name.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+  const preview=/preview|exp/.test(name)?1:0;
+  return [family,-version,preview,name];
+}
+async function discoverModels(apiKey){
+  if(discovered&&Date.now()-discoveredAt<6*3600e3)return discovered;
+  try{
+    const r=await fetch(`${GEMINI_BASE}/models?pageSize=200`,{headers:{'x-goog-api-key':apiKey},signal:AbortSignal.timeout(4000)});
+    const d=await r.json().catch(()=>null);if(!r.ok||!Array.isArray(d?.models))throw new Error(`list models ${r.status}`);
+    discovered=d.models.filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>String(m.name||'').replace(/^models\//,''))
+      .filter(n=>/^gemini-/.test(n)&&!/(embed|image|tts|audio|live|vision|aqa|robotics|computer-use|native|learnlm|gemma)/.test(n))
+      .sort((a,b)=>{const x=rankModel(a),y=rankModel(b);for(let i=0;i<x.length;i++){if(x[i]<y[i])return-1;if(x[i]>y[i])return 1}return 0});
+    discoveredAt=Date.now();
+  }catch(error){console.error('[educator] could not list models',String(error.message||error));discovered=discovered||[];discoveredAt=Date.now()-5.5*3600e3}
+  return discovered;
+}
+async function modelChain(primary,apiKey,{needMore}={}){
+  const listed=(process.env.GEMINI_FALLBACK_MODELS||'').trim();
+  const configured=listed&&listed.toLowerCase()!=='none'?listed.split(',').map(m=>m.trim().replace(/^models\//,'')).filter(Boolean):[];
+  const auto=needMore&&listed.toLowerCase()!=='none'?await discoverModels(apiKey):[];
+  return[...new Set([primary,...configured,...auto])].slice(0,MAX_MODELS_TRIED);
+}
 function parseAttachment(file,budget){
   if(!file||typeof file.name!=='string'||typeof file.type!=='string'||typeof file.data!=='string'||!ALLOWED_MIME.has(file.type))return null;
   const match=file.data.match(/^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/);
@@ -98,19 +132,31 @@ export default async function handler(req,res){
   const context=typeof body?.context==='string'?body.context.trim().slice(0,MAX_CONTEXT_LENGTH):'';
   const guard=!json&&body?.guard!==false?await integrityGuard(contents):'';
   const system=(json?JSON_PROMPT:SYSTEM_PROMPT)+(context?`\n\n--- Learner context ---\n${context}`:'')+(guard?`\n\n--- Checks on the learner's latest message ---\n${guard}`:'');
-  const endpoint=`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${stream?'streamGenerateContent?alt=sse':'generateContent'}`;
+  const endpointFor=(m)=>`${GEMINI_BASE}/models/${encodeURIComponent(m)}:${stream?'streamGenerateContent?alt=sse':'generateContent'}`;
   const generationConfig=json?{temperature:0.6,maxOutputTokens:8192,responseMimeType:'application/json'}:{temperature:0.45,maxOutputTokens:4096};
   const payload=JSON.stringify({systemInstruction:{parts:[{text:system}]},contents,generationConfig});
   const textOf=(chunk)=>(chunk?.candidates?.[0]?.content?.parts||[]).filter(part=>!part.thought).map(part=>part.text||'').join('');
   try{
-    const request=()=>fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payload});
-    let upstream=await request();
-    // Gemini returns 503/429 when a model is briefly overloaded; retry a couple of times with backoff.
-    for(let attempt=1;attempt<=2&&(upstream.status===503||upstream.status===429);attempt++){await new Promise(r=>setTimeout(r,attempt*1500));upstream=await request()}
+    const request=(m)=>fetch(endpointFor(m),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':apiKey},body:payload});
+    const started=Date.now();let served=model,upstream=await request(model);
+    // A brief overload often clears in a second: one quick retry on the main model.
+    if(upstream.status===503){await new Promise(r=>setTimeout(r,1200));upstream=await request(model)}
+    // Still rate-limited, overloaded or missing: walk down the chain of other models.
+    if(FALLBACK_STATUSES.has(upstream.status)){
+      const chain=await modelChain(model,apiKey,{needMore:true});
+      for(const next of chain.slice(1)){
+        if(Date.now()-started>CHAIN_TIME_BUDGET_MS)break;
+        console.warn('[educator] model',served,'returned',upstream.status,'- trying',next);
+        await upstream.body?.cancel?.().catch(()=>{});
+        served=next;upstream=await request(next);
+        if(!FALLBACK_STATUSES.has(upstream.status))break;
+      }
+    }
+    res.setHeader('X-EduCator-Model',served);
     if(!upstream.ok){const data=await upstream.json().catch(()=>null);console.error('[educator] provider error',upstream.status,data?.error?.status||'UNKNOWN',data?.error?.message||'');return send(res,502,{error:upstream.status===503||upstream.status===429?'The tutor is very busy right now. Please try again in a moment.':'A response could not be generated right now.'})}
     if(!stream){
       const data=await upstream.json().catch(()=>null);const answer=textOf(data).trim();
-      if(!answer)return send(res,502,{error:'No answer came back. Please try again.'});return send(res,200,{answer,model});
+      if(!answer)return send(res,502,{error:'No answer came back. Please try again.'});return send(res,200,{answer,model:served});
     }
     // Streaming: relay Gemini's SSE as newline-delimited JSON ({"t":"text"} lines, then {"done":true}).
     res.setHeader('X-EduCator-Commit',COMMIT);res.setHeader('Content-Type','application/x-ndjson; charset=utf-8');res.setHeader('Cache-Control','no-cache, no-transform');res.setHeader('X-Accel-Buffering','no');res.statusCode=200;
@@ -119,7 +165,7 @@ export default async function handler(req,res){
     try{
       for(;;){const {done,value}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let nl;while((nl=buffer.indexOf('\n'))>=0){handle(buffer.slice(0,nl).trim());buffer=buffer.slice(nl+1)}}
       handle(buffer.trim());
-      res.write(JSON.stringify(sent?{done:true,model}:{error:'No answer came back. Please try again.'})+'\n');
+      res.write(JSON.stringify(sent?{done:true,model:served}:{error:'No answer came back. Please try again.'})+'\n');
     }catch(error){console.error('[educator] stream interrupted',String(error));res.write(JSON.stringify({error:'The answer was interrupted. Please try again.'})+'\n')}
     return res.end();
   }catch(error){console.error('[educator] upstream request failed',String(error));if(res.headersSent)return res.end();return send(res,502,{error:'Could not reach the learning service. Please try again.'})}

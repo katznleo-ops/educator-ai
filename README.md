@@ -69,7 +69,9 @@ The frontend defaults to the same-origin endpoint `/api/solve`. If your frontend
 }
 ```
 
-Returns `{ "answer": "…", "model": "…" }`. Optional fields: `"stream": true` streams newline-delimited JSON (`{"t":"text"}` chunks, then `{"done":true}`); `"format": "json"` asks the model for a single JSON object (used for plans and quizzes; never streamed); `"context"` (string, up to 6000 characters) is appended to the system prompt as learner context. The existing `{ "prompt": "…" }` input shape remains accepted for compatibility. The backend reads `GEMINI_API_KEY` and optional `GEMINI_MODEL` from the server environment; those deployment settings are intentionally kept separate from the website framework.
+Returns `{ "answer": "…", "model": "…" }`. Optional fields: `"stream": true` streams newline-delimited JSON (`{"t":"text"}` chunks, then `{"done":true}`); `"format": "json"` asks the model for a single JSON object (used for plans and quizzes; never streamed); `"context"` (string, up to 12000 characters) is appended to the system prompt as learner context. The existing `{ "prompt": "…" }` input shape remains accepted for compatibility. The backend reads `GEMINI_API_KEY` and optional `GEMINI_MODEL` from the server environment; those deployment settings are intentionally kept separate from the website framework.
+
+**Model fallback.** If `GEMINI_MODEL` is rate-limited (429), overloaded (500/503/504) or unavailable (404), the backend tries other models in order, up to 5 in total and within about 45 seconds: first any listed in the optional `GEMINI_FALLBACK_MODELS` (comma-separated, e.g. `gemini-2.5-flash,gemini-2.5-flash-lite`), then models the key can use, found automatically (flash first, then flash-lite, then pro; newest first). Set `GEMINI_FALLBACK_MODELS=none` to turn automatic discovery off. The model that answered is returned as `model` and in the `X-EduCator-Model` header. Other errors (a bad request, a billing problem) are not retried on other models.
 
 ## Chat history and privacy
 
