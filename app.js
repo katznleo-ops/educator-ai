@@ -739,7 +739,13 @@
   function pinQuestion() {
     const box = $('#messages'); if (!box) return;
     const questions = box.querySelectorAll('.message-row.user'); const q = questions[questions.length - 1]; if (!q) return;
-    box.dataset.pin = '1'; updateSpacer();
+    box.dataset.pin = '1'; delete box.dataset.userScrolled; updateSpacer();
+    if (!box.dataset.watching) {
+      box.dataset.watching = '1';
+      const mark = () => { if (busy) box.dataset.userScrolled = '1'; };
+      box.addEventListener('wheel', mark, { passive: true }); box.addEventListener('touchmove', mark, { passive: true });
+      box.addEventListener('keydown', (e) => { if (['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown', 'Home', 'End', ' '].includes(e.key)) mark(); });
+    }
     box.scrollTo({ top: Math.max(0, q.offsetTop - 16), behavior: 'smooth' });
   }
   function paintLive() {
@@ -848,7 +854,11 @@
         // so the question stays pinned at the top.
         const box = $('#messages'), keep = box.scrollTop, q = [...box.querySelectorAll('.message-row.user')].pop(), qTop = q?.offsetTop || 0;
         appendMessage(answer, { animate: false }); box.querySelector('.live-row')?.remove();
-        renderHintBar(chat); renderEditButton(chat); updateSpacer(); box.scrollTop = keep + ((q?.offsetTop || 0) - qTop);
+        renderHintBar(chat); renderEditButton(chat); updateSpacer();
+        // Finish the slide that pins the question to the top (a quick answer can end before it does).
+        // If the learner scrolled away while it was writing, leave them where they are.
+        if (box.dataset.pin && !box.dataset.userScrolled && q) { const target = Math.max(0, q.offsetTop - 16); if (Math.abs(box.scrollTop - target) > 1) box.scrollTo({ top: target, behavior: reduceMotion() ? 'auto' : 'smooth' }); }
+        else box.scrollTop = keep + ((q?.offsetTop || 0) - qTop);
         refreshLessonBanner(chat);
       }
       if (!answer.error) renderTip(chat);
