@@ -1002,3 +1002,6 @@ body.sb-collapsed .sidebar{margin-left:-281px}
 .pref strong{font-size:15px;color:var(--ink)}
 .pref small{color:var(--muted);font-size:13px}
 .pref select{min-height:42px;min-width:200px;padding:8px 12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;font:600 14.5px var(--font);color:var(--ink)}
+/* Lesson banner keeps one steady height: the status stays on one line */
+.lesson-meter small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:821px){.lesson-banner{flex-wrap:nowrap}}

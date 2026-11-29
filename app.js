@@ -679,18 +679,36 @@
       : st.ready ? `<button type="button" class="btn btn-primary btn-glow" data-action="lesson-quiz" data-id="${l.id}">✦ Take the lesson quiz</button>`
       : '<span class="quiz-lock" title="Unlocks when your tutor sees you’ve got it">🔒 Quiz unlocks soon</span>';
     return `<div class="lesson-banner ${st.state}"><div class="lesson-banner-main"><span class="eyebrow">Lesson ${lesson.index + 1} of ${nb.plan.lessons.length}</span><strong>${esc(l.title)}</strong>
-      <div class="lesson-meter"><div class="progress"><i style="width:${pct}%"></i></div><small>${status}</small></div></div>
+      <div class="lesson-meter"><div class="progress"><i style="width:${pct}%"></i></div><small title="${esc(status)}">${status}</small></div></div>
       <div class="lesson-banner-actions">${action}</div></div>`;
   }
   function refreshLessonBanner(chat) {
     const old = $('.chat-view .lesson-banner'); if (!old) return;
     const nb = findNb(chat.notebookId); const html = lessonBannerHtml(nb, chat); if (!html) return;
     const wasReady = old.classList.contains('ready');
-    const oldWidth = old.querySelector('.progress i')?.style.width;
-    old.outerHTML = html;
-    const fresh = $('.chat-view .lesson-banner'), bar = fresh.querySelector('.progress i');
-    if (bar && oldWidth && !reduceMotion()) { const target = bar.style.width; bar.style.transition = 'none'; bar.style.width = oldWidth; void bar.offsetWidth; bar.style.transition = ''; bar.style.width = target; }
-    if (!wasReady && fresh.classList.contains('ready')) { fresh.classList.add('just-ready'); toast('You’re ready! Take the lesson quiz to complete this lesson.'); }
+    // Update the banner in place (no re-insert), so it doesn't replay its entrance or jump the chat.
+    const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); const fresh = tpl.content.firstElementChild;
+    old.className = fresh.className;
+    const bar = old.querySelector('.progress i'), nextBar = fresh.querySelector('.progress i');
+    if (bar && nextBar) bar.style.width = nextBar.style.width;
+    const status = old.querySelector('.lesson-meter small'), nextStatus = fresh.querySelector('.lesson-meter small');
+    if (status && nextStatus && status.textContent !== nextStatus.textContent) { status.textContent = nextStatus.textContent; status.title = nextStatus.textContent; }
+    const actions = old.querySelector('.lesson-banner-actions'), nextActions = fresh.querySelector('.lesson-banner-actions');
+    if (actions && nextActions && actions.innerHTML !== nextActions.innerHTML) actions.innerHTML = nextActions.innerHTML;
+    if (!wasReady && old.classList.contains('ready')) { old.classList.remove('just-ready'); void old.offsetWidth; old.classList.add('just-ready'); toast('You’re ready! Take the lesson quiz to complete this lesson.'); }
+  }
+  // If anything above the messages changes height (lesson banner, welcome-back brief), scroll by the same
+  // amount so the conversation and the box under it stay exactly where they were.
+  let steadyObserver = null;
+  function keepChatSteady(box) {
+    steadyObserver?.disconnect(); if (!window.ResizeObserver || !box) return;
+    let lastTop = box.getBoundingClientRect().top;
+    steadyObserver = new ResizeObserver(() => {
+      if (!box.isConnected) { steadyObserver.disconnect(); return; }
+      const top = box.getBoundingClientRect().top, d = top - lastTop; lastTop = top;
+      if (d) { updateSpacer(); box.scrollTop += d; }
+    });
+    document.querySelectorAll('.chat-view > .lesson-banner, .chat-view > .lesson-brief-slot').forEach((n) => steadyObserver.observe(n));
   }
   function viewChat(chat, nb) {
     const banner = lessonBannerHtml(nb, chat);
@@ -702,6 +720,7 @@
     renderHintBar(chat); renderTip(chat); renderEditButton(chat);
     showBriefIfReturning(nb, chat);
     const box = $('#messages'); box.scrollTop = box.scrollHeight;
+    keepChatSteady(box);
     if (streaming && streaming.chatId === chat.id) { paintLive(); pinQuestion(); }
     $('#composer-chat').focus({ preventScroll: true });
   }
@@ -1644,7 +1663,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       const hit = new Set(quiz.questions.map((x) => x.covers));
       return targets.map((t, k) => k).filter((k) => !hit.has(k + 1));
     };
-    if (!decisionsOn) return { missing: localMissing() };
+    if (!decisionsOn || !quiz.questions.length) return { missing: localMissing() };
     const q = {};
     quiz.questions.forEach((x, i) => {
       if (isShort(x)) q[`ref_${i}`] = { type: 'noul', instructions: `Question ${i + 1} is a short-answer question. Is its reference answer correct?` };
@@ -1675,6 +1694,7 @@ ${askedForPrompt([...existing, ...asked], 7000).map((x) => `- ${x}`).join('\n')}
       const extra = normalizeQuiz({ title: quiz.title, questions: d?.questions }, { kind: quiz.kind });
       if (!extra) return;
       dropRepeats(extra, [...existing, ...asked]);
+      if (!extra.questions.length) return;
       await verifyQuiz(nb, extra, [], [...existing, ...asked]);
       const added = extra.questions.slice(0, items.length);
       quiz.questions.push(...added);
