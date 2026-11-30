@@ -280,6 +280,10 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 .message-row.assistant .message-author{font-size:calc(12.5px * var(--chat-scale,1))}
 .hint-chip{font-size:calc(12px * var(--chat-scale,1))}
 
+/* Educator message sizing in notebook chats */
+.message-row.assistant .message-content{max-width:min(100%,800px)}
+.message-row.assistant .message-bubble{font-size:calc(15px * var(--chat-scale,1))}
+
 /* ---------- Classic home page ----------
    The home screen keeps its original look (restored from app.css), at normal size (no zoom),
    with slightly smaller pastel cards and centered text. */
@@ -299,7 +303,7 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 .page.home .starter{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border:1px solid #e9e6f1;border-radius:99px;background:#fff;font-weight:600;font-size:14px;cursor:pointer;transition:all .15s}
 .page.home .home-section{margin-top:56px}
 .page.home .nb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
-.page.home .nb-card{display:flex;flex-direction:column;gap:6px;padding:20px;border-radius:18px;background:color-mix(in srgb,var(--nb) 7%,#fff);border:1px solid color-mix(in srgb,var(--nb) 12%,#fff);text-decoration:none;transition:transform .15s,box-shadow .15s,border-color .15s;position:relative;overflow:hidden}
+.page.home .nb-card{display:flex;flex-direction:column;gap:6px;padding:20px;border-radius:18px;background:color-mix(in srgb,var(--nb) 7%,#fff);border:1px solid color-mix(in srgb,var(--nb) 12%,#fff);text-decoration:none;color:inherit;transition:transform .16s,box-shadow .16s,border-color .16s}
 .page.home .nb-card-when{font-size:13px;color:var(--muted);font-weight:600}
 .page.home .nb-card h3{margin:0;font:800 19px var(--display);letter-spacing:-.4px}
 .page.home .nb-card p{margin:0 0 10px;color:var(--muted);font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -311,11 +315,11 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 .page.home .composer-tools{display:flex;align-items:center;gap:12px;margin-top:8px}
 .page.home .composer-attach{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border:1px solid #e9e6f1;border-radius:10px;background:#fff;color:var(--ink-2);font-weight:600;font-size:13.5px;cursor:pointer}
 .page.home .composer-hint{flex:1;font-size:13px;color:#a3a1ae;text-align:right}
-.page.home .send-button{flex:0 0 38px;width:38px;height:38px;border:0;border-radius:11px;background:var(--accent);color:#fff;font-size:20px;font-weight:800;cursor:pointer;box-shadow:0 6px 14px color-mix(in srgb,var(--accent) 35%,transparent);transition:transform .12s,background .15s}
+.page.home .send-button{flex:0 0 38px;width:38px;height:38px;border:0;border-radius:11px;background:var(--accent);color:#fff;font-size:20px;font-weight:800;cursor:pointer;box-shadow:0 6px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
 .page.home .page-hero h1{font-size:clamp(42px,5.2vw,62px);letter-spacing:-2.4px;line-height:1.05}
 .page.home .welcome-back{display:flex;align-items:center;gap:9px}
 .page.home .topic-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:22px}
-.page.home .topic-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:112px;padding:15px 15px 13px;border:1px solid #eeedf2;border-radius:15px;text-align:left;cursor:pointer;transition:transform .16s,box-shadow .16s,border-color .16s}
+.page.home .topic-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;min-height:112px;padding:15px 15px 13px;border:1px solid #eeedf2;border-radius:15px;text-align:left;cursor:pointer;transition:all .15s}
 .page.home .topic-emoji{display:grid;place-items:center;width:32px;height:32px;margin-bottom:11px;border-radius:9px;background:#ffffffa6;color:#6658bd;font-size:17px;font-weight:700}
 .page.home .topic-title{display:block;font-size:15px;font-weight:700}
 .page.home .topic-caption{display:block;margin-top:4px;color:#8b8992;font-size:13px;line-height:1.4}
@@ -324,14 +328,14 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 .page.home .nb-step{display:flex;flex-direction:column;gap:4px;padding:18px;border-radius:15px;border:1px solid #eeedf2}
 .page.home .nb-step strong{font:800 16px var(--display)}
 .page.home .nb-step small{color:var(--muted);font-size:13px;line-height:1.45}
-.page.home .btn{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s var(--ease-out)}
-.page.home .topic-card{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s var(--ease-out)}
-.page.home .nb-card{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s var(--ease-out)}
-.page.home .starter{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s var(--ease-out)}
-.page.home .composer{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s var(--ease-out)}
+.page.home .btn{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s}
+.page.home .topic-card{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s}
+.page.home .nb-card{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s}
+.page.home .starter{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s}
+.page.home .composer{transition:background-color .18s var(--ease-out),border-color .18s var(--ease-out),color .18s var(--ease-out),box-shadow .2s var(--ease-out),transform .2s var(--ease-out),opacity .2s}
 .page.home .composer-mic{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border:1px solid #e9e6f1;border-radius:10px;background:#fff;color:var(--ink-2);font-weight:600;font-size:13.5px;cursor:pointer}
 .page.home .coach-card{margin-bottom:18px;border-radius:20px;background:#fff;border:1px solid color-mix(in srgb,var(--accent) 22%,#fff);box-shadow:0 10px 30px color-mix(in srgb,var(--accent) 12%,transparent);overflow:hidden}
-.page.home .coach-main{display:flex;align-items:center;gap:18px;padding:22px 24px;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 14%,#fff),transparent 65%),color-mix(in srgb,var(--accent) 5%,#fff)}
+.page.home .coach-main{display:flex;align-items:center;gap:18px;padding:22px 24px;background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 14%,#fff),transparent 65%),color-mix(in srgb,var(--accent) 3%,#fff)}
 .page.home .coach-icon{display:grid;place-items:center;flex:0 0 52px;height:52px;border-radius:16px;background:#fff;color:var(--accent);font-size:24px;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 18%,transparent)}
 .page.home .coach-copy h3{margin:4px 0 4px;font:800 21px/1.25 var(--display);letter-spacing:-.4px}
 .page.home .coach-copy p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.55}
