@@ -343,7 +343,9 @@
     const lesson = teachingLesson(nb, m);
     if (lesson) return lesson.done || (mistakeKind(nb, m) !== 'diagnostic' && mistakeKind(nb, m) !== 'final' && taughtLessonIds(nb).has(lesson.id));
     const kind = mistakeKind(nb, m);
-    return kind !== 'diagnostic' && kind !== 'final';
+    // Not linked to any lesson: diagnostic/final misses wait until the whole plan is done.
+    if (kind === 'diagnostic' || kind === 'final') return !!nb.plan?.lessons.length && nb.plan.lessons.every((l) => l.done);
+    return true;
   }
   // The plan lesson that teaches a mistake's idea (linked by the Decisions API or by word overlap).
   function teachingLesson(nb, m) {
