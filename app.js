@@ -339,22 +339,24 @@
   const mistakeKind = (nb, m) => m.kind || nb.quizzes.find((q) => q.title === m.source)?.kind || 'quiz';
   // A missed question only comes back for review once the material behind it has been taught.
   // Diagnostic and final-check misses wait for their lesson; other quiz misses were taught already.
-  function isTaught(nb, m) {
-    const lesson = teachingLesson(nb, m);
-    if (lesson) return lesson.done || (mistakeKind(nb, m) !== 'diagnostic' && mistakeKind(nb, m) !== 'final' && taughtLessonIds(nb).has(lesson.id));
-    const kind = mistakeKind(nb, m);
-    // Not linked to any lesson: diagnostic/final misses wait until the whole plan is done.
-    if (kind === 'diagnostic' || kind === 'final') return !!nb.plan?.lessons.length && nb.plan.lessons.every((l) => l.done);
-    return true;
-  }
-  // The plan lesson that teaches a mistake's idea (linked by the Decisions API or by word overlap).
+  // Did this miss come from the lesson quiz of the lesson it belongs to? (Those were taught in that lesson.)
+  const fromLessonQuiz = (nb, m) => m.fromLessonQuiz ?? (!!m.lessonId && nb.quizzes.some((q) => q.title === m.source && q.lessonId === m.lessonId));
+  // The plan lesson that teaches a mistake's idea (linked by the Decisions API, or by word overlap).
   function teachingLesson(nb, m) {
     const ls = nb.plan?.lessons || []; if (!ls.length) return null;
-    const kind = mistakeKind(nb, m);
-    return ls.find((l) => l.id === m.lessonId) || (kind === 'diagnostic' || kind === 'final' ? ls.find((l) => l.id === guessLesson(nb, m.q.question)) : null) || null;
+    return ls.find((l) => l.id === m.lessonId) || (m.lessonFixed ? null : ls.find((l) => l.id === guessLesson(nb, m.q.question))) || null;
+  }
+  // A missed question only comes back for review once the lesson that teaches it is COMPLETED
+  // (including misses from that lesson's own quiz). Misses that can't be linked to
+  // any lesson wait until the whole plan is done. Notebooks without a plan review everything.
+  function isTaught(nb, m) {
+    const ls = nb.plan?.lessons || []; if (!ls.length) return true;
+    const lesson = teachingLesson(nb, m);
+    if (lesson) return !!lesson.done;
+    return ls.every((l) => l.done);
   }
   // Due date: its spaced-review date, but never sooner than a day after the lesson that teaches it was finished.
-  const dueAtOf = (nb, m) => { const l = teachingLesson(nb, m); return Math.max(m.dueAt, l?.done && l.doneAt && (mistakeKind(nb, m) === 'diagnostic' || mistakeKind(nb, m) === 'final') ? l.doneAt + DAY : 0); };
+  const dueAtOf = (nb, m) => { const l = teachingLesson(nb, m); return Math.max(m.dueAt, l?.done && l.doneAt && !fromLessonQuiz(nb, m) ? l.doneAt + DAY : 0); };
   const dueMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && isTaught(nb, m) && dueAtOf(nb, m) <= Date.now());
   const activeMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && isTaught(nb, m));
   const waitingMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && !isTaught(nb, m));
@@ -367,7 +369,7 @@
       if (!ok || conf === 'guess') {
         const fields = { myAnswer: mine, confidence: conf || '', lucky: ok, at: Date.now(), box: 0, dueAt: Date.now() + DAY, mastered: false };
         if (existing) Object.assign(existing, fields);
-        else nb.mistakes.unshift({ id: uid(), key, q: { type: q.type || 'mc', question: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation, rubric: q.rubric, modelAnswer: q.modelAnswer }, source: quiz.title, kind: quiz.kind || 'quiz', lessonId: quiz.lessonId || (nb.plan && quiz.kind !== 'review' ? guessLesson(nb, q.question) || '' : ''), ...fields });
+        else nb.mistakes.unshift({ id: uid(), key, q: { type: q.type || 'mc', question: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation, rubric: q.rubric, modelAnswer: q.modelAnswer }, source: quiz.title, kind: quiz.kind || 'quiz', fromLessonQuiz: !!quiz.lessonId, lessonId: quiz.lessonId || (nb.plan && quiz.kind !== 'review' ? guessLesson(nb, q.question) || '' : ''), ...fields });
       } else if (existing && !existing.mastered) advanceMistake(existing);
     });
     nb.mistakes = nb.mistakes.slice(0, 80);
@@ -1958,7 +1960,7 @@ ${askedForPrompt([...existing, ...asked], 7000).map((x) => `- ${x}`).join('\n')}
     const q = {};
     ms.forEach((m, i) => {
       if (labels.length) q[`m${i}`] = { type: 'choice', instructions: `Which pattern or gap best explains Mistake ${i + 1}?`, criteria };
-      if (lessons.length && !m.lessonFixed) q[`w${i}`] = { type: 'choice', instructions: `Which lesson in the plan teaches the idea needed to answer Mistake ${i + 1}'s question?`, criteria: lessonCrit };
+      if (lessons.length && !m.lessonFixed && !fromLessonQuiz(nb, m)) q[`w${i}`] = { type: 'choice', instructions: `Which lesson in the plan teaches the idea needed to answer Mistake ${i + 1}'s question?`, criteria: lessonCrit };
     });
     try {
       const a = await decide([{ type: 'text', text }], q);
@@ -3001,6 +3003,8 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   checkDecisions().then(() => {
     const stale = chats.filter((c) => c.notebookId && !c.lessonId && Date.now() - c.updatedAt > 10 * 60000 && c.messages.filter((m) => m.role === 'user').length - (c.analyzedN || 0) >= 2).slice(0, 2);
     stale.forEach((c) => analyzeSession(findNb(c.notebookId), c));
+    // Link any review questions not yet matched to the lesson that teaches them.
+    notebooks.forEach((n) => { if (n.plan && (n.mistakes || []).some((m) => !m.mastered && !m.lessonFixed)) tagMistakes(n); });
     if (decisionsOn !== wasOn) { if (route.view === 'chat') { const c = chats.find((x) => x.id === route.chatId); if (c) refreshLessonBanner(c); } else render(true); }
   });
   render(true);
