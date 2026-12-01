@@ -26,11 +26,13 @@ export function allow(req, res, name, rules, device = '') {
     if (b.count > limit) {
       const wait = Math.max(1, Math.ceil((b.reset - now) / 1000));
       res.setHeader('Retry-After', String(wait));
-      const msg = windowMs >= 3600000
+      const msg = name === 'chat-daily'
+        ? `You’ve used all ${limit} chat messages for today. Notebooks, plans, quizzes, and review still work, and chat resets tomorrow.`
+        : windowMs >= 3600000
         ? 'You’ve reached today’s limit for EduCator. Please come back tomorrow.'
         : `You’re going a bit fast. Please wait ${wait < 60 ? `${wait} seconds` : 'a minute'} and try again.`;
       if (b.count === limit + 1) console.warn('[educator] rate limit', name, windowMs, ip.replace(/\d+$/, 'x'));
-      res.status(429).json({ error: msg, rateLimited: true });
+      res.status(429).json({ error: msg, rateLimited: true, ...(name === 'chat-daily' ? { chatLimit: true } : {}) });
       return false;
     }
   }

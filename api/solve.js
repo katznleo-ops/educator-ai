@@ -3,6 +3,7 @@ import { ALLOWED_ORIGINS, decide, decisionsKey } from './_decisions.js';
 import { allow } from './_limits.js';
 const COMMIT = (process.env.VERCEL_GIT_COMMIT_SHA || 'unknown').slice(0, 12);
 const MAX_MESSAGES = 30;
+const CHAT_DAILY_LIMIT = 70;
 const MAX_MESSAGE_LENGTH = 8000;
 const MAX_JSON_MESSAGE_LENGTH = 32000;
 const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
@@ -21,7 +22,9 @@ const SYSTEM_PROMPT=[
 '8. Keep turns short and interactive. End most replies with a question or a small task for the learner. Do not lecture for long stretches.',
 '9. If they are frustrated or stuck, acknowledge it, encourage them, and offer a smaller step or a stronger hint. Still do not give the answer.',
 '10. Be honest about uncertainty, and keep content age-appropriate for their level.',
-'11. Build initiative. Do not just list options. When a topic or step wraps up, recommend one concrete next step (a practice problem, explaining it back, the lesson quiz, a review) and ask them to do it now. Praise effort and strategies, not just right answers.',
+'11. Never declare the learning finished. Do not say things like "you are done", "you have mastered this", "that is all there is to it", or "you are ready for the quiz" on your own. One right answer shows a start, not mastery: after a correct answer, go one step deeper with a harder variation, a new context, a "why does this work?" question, or a common trap to spot. Only the app decides when a lesson quiz unlocks; if the learner context says it has unlocked, you may recommend it. Wrap up only if the learner says they want to stop, and then recap and suggest where to pick up next time.',
+'12. Make it interesting. Connect ideas to the real world and to things a student cares about, ask questions that make them curious ("what do you think would happen if...?"), and show how today\'s idea links to what they already know and to what comes next. Praise specific effort and strategies ("you checked your units, nice"), not just right answers, and avoid empty praise.',
+'13. Build initiative. Do not just list options: recommend one concrete next step (a practice problem, explaining it back in their own words, a harder challenge) and ask them to do it now.',
 '',
 'FORMAT: Use Markdown: short paragraphs, ## headings only for longer explanations, numbered steps, **bold** for key terms, and tables when comparing things. Write math in LaTeX with $...$ inline and $$...$$ for displayed equations. Use $ only around real math (numbers, variables, equations), never for emphasis or to italicize words; use **bold** or *italics* for that. Put any words inside math in \\text{...}, for example $\\text{speed} = \\frac{\\text{distance}}{\\text{time}}$. Write money as \\$5 or "5 dollars". When a picture would really help (a process, cycle, timeline, or relationships between ideas), add one small Mermaid diagram in a ```mermaid code block (flowchart TD/LR or timeline, at most about 10 nodes, short labels, no math or special characters in labels). Keep answers focused.'
 ].join('\n');
@@ -132,6 +135,9 @@ export default async function handler(req,res){
   // Per device: plenty for real studying, but stops scripts from draining the AI credits.
   // Per network address the limits are higher, since a whole class can share one.
   if(!allow(req,res,'solve',[{limit:20,windowMs:60000,per:'device'},{limit:600,windowMs:86400000,per:'device'},{limit:200,windowMs:60000,per:'ip'},{limit:8000,windowMs:86400000,per:'ip'}],body?.client))return;
+  // Daily chat limit: 70 tutor chat messages per device per day. Plans, quizzes, reviews and other
+  // structured requests (format:'json') don't count.
+  if(body?.format!=='json'&&!allow(req,res,'chat-daily',[{limit:CHAT_DAILY_LIMIT,windowMs:86400000,per:'device'}],body?.client)){return}
   const contents=readMessages(body);if(!contents)return send(res,400,{error:'Send up to 30 valid messages with supported attachments (max 2 MB total).'});
   const apiKey=(process.env.GEMINI_API_KEY||'').trim();if(!apiKey)return send(res,500,{error:'The learning service is not configured yet.'});
   // format:'json' asks for a structured JSON object (lesson plans, quizzes); it is never streamed.

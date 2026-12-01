@@ -44,7 +44,7 @@
     { id: 'check', icon: '🗣', label: 'Check me', text: '🗣 Can you check my understanding? Ask me to explain the idea back in my own words, then tell me what I got right and what to fix.' }
   ];
   // Lessons are earned: a real back-and-forth with the tutor, then a passed lesson quiz.
-  const MIN_LESSON_EXCHANGES = 6, READY_EXCHANGES = 4, PASS_RATIO = 0.7;
+  const MIN_LESSON_EXCHANGES = 8, READY_EXCHANGES = 6, PASS_RATIO = 0.7;
   const READY_TOKEN = '[[READY_FOR_QUIZ]]';
   const stripReady = (t) => String(t || '').replace(/\n?\[\[TITLE:[^\]\n]*\]?\]?/gi, '').replace(/\n?\[\[READY[_A-Z]*\]?\]?\s*$/g, '').replace(/\[\[READY_FOR_QUIZ\]\]/g, '').replace(/\n?\[\[LESSON:?\s*\d*\]?\]?/g, '');
   const KEYS_FEATURES = 'educator.features.v1';
@@ -272,6 +272,17 @@
   // Study activity (for streaks and the weekly goal), stored per calendar day.
   const dayKey = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const activity = () => { const a = load(KEYS.activity, {}); return a && typeof a === 'object' ? a : {}; };
+  // Daily chat limit (also enforced on the server): 70 chat messages a day. Notebooks, plans and quizzes don't count.
+  const CHAT_DAILY_LIMIT = 70;
+  const chatCountKey = () => `educator.chatCount.v1${account ? '@' + account.id : ''}`;
+  const chatsToday = () => { const c = load(chatCountKey(), null); return c && c.day === dayKey() ? c.n : 0; };
+  function countChat() { try { localStorage.setItem(chatCountKey(), JSON.stringify({ day: dayKey(), n: chatsToday() + 1 })); } catch {} }
+  const chatsLeft = () => Math.max(0, CHAT_DAILY_LIMIT - chatsToday());
+  function renderChatLimit() {
+    document.querySelectorAll('.composer .chat-limit').forEach((e) => e.remove());
+    const left = chatsLeft(); if (left > 10) return;
+    document.querySelectorAll('.composer .composer-tools').forEach((t) => t.insertAdjacentHTML('beforebegin', `<p class="chat-limit${left === 0 ? ' out' : ''}">${left === 0 ? `You’ve used all ${CHAT_DAILY_LIMIT} chat messages for today. Chat resets tomorrow; notebooks, plans, quizzes, and review still work.` : `${plural(left, 'chat message')} left today.`}</p>`));
+  }
   function logActivity() { const a = activity(); a[dayKey()] = (a[dayKey()] || 0) + 1; try { localStorage.setItem(KEYS.activity, JSON.stringify(a)); } catch {} }
   function streakInfo() {
     const a = activity(); let streak = 0, t = Date.now();
@@ -292,10 +303,15 @@
     const objShown = objs ? objs.filter((o) => o.score >= OBJ_MOSTLY).length : 0;
     const objAllMostly = !!objs && objShown === objs.length;
     const tutorReady = !!s?.readyForQuiz;
-    // With the Decisions API on, only its objective checks unlock the quiz (every objective mostly shown).
-    // Without it, fall back to exchanges plus the tutor's own signal.
-    const ready = decisionsOn ? !!objs && n >= READY_EXCHANGES && objAllMostly
-      : n >= MIN_LESSON_EXCHANGES || (tutorReady && n >= READY_EXCHANGES);
+    // With the Decisions API on, the quiz unlocks only when ALL of these hold (and then stays unlocked):
+    // every objective shown in two checks in a row, the student solved something on their own, they are not
+    // just copying or currently confused, an overall "could pass a quiz now" judgment, and 6+ messages.
+    // Without it, fall back to more exchanges plus the tutor's own signal.
+    const c = s?.objCheck || {};
+    const stable = !!objs && objs.every((o, i) => o.score >= OBJ_MOSTLY && (s.objPrev?.[i] ?? 0) >= OBJ_MOSTLY - 0.3);
+    const ready = !!s?.quizUnlocked || (decisionsOn
+      ? n >= READY_EXCHANGES && objAllMostly && stable && (c.independent ?? 0) >= 0.6 && (c.readyNow ?? 0) >= 0.6 && (c.copying ?? 1) < 0.5 && (c.confused ?? 1) < 0.6
+      : n >= MIN_LESSON_EXCHANGES || (tutorReady && n >= READY_EXCHANGES));
     const last = nb.quizzes.filter((q) => q.lessonId === l.id && q.attempts.length).map((q) => ({ q, a: q.attempts[q.attempts.length - 1] })).sort((x, y) => y.a.at - x.a.at)[0] || null;
     const target = tutorReady ? READY_EXCHANGES : MIN_LESSON_EXCHANGES;
     return { state: l.done ? 'done' : !s ? 'new' : ready ? 'ready' : 'learning', n, target, need: Math.max(0, target - n), tutorReady, ready, session: s, last, lastRatio: last ? last.a.score / last.a.total : null, objs, objShown };
@@ -432,7 +448,7 @@
     };
     if (routeChanged && route.view === 'home') homeVisit++;
     (views[route.view] || viewHome)();
-    hydrateDiagrams(el.view);
+    hydrateDiagrams(el.view); renderChatLimit();
     renderCrumbs(nb, chat, quiz);
     animateView(routeChanged, before);
     document.title = `${nb ? nb.name : chat ? chat.title : 'Study space'} · EduCator`;
@@ -872,6 +888,7 @@
 
   async function sendMessage(chat, text, attachments = [], { resend = false } = {}) {
     if (busy) { toast('Please wait for the current answer to finish.'); return; }
+    if (!chatsLeft()) { toast(`You’ve used all ${CHAT_DAILY_LIMIT} chat messages for today. Chat resets tomorrow.`); renderChatLimit(); return; }
     const nb = chat.notebookId ? findNb(chat.notebookId) : null;
     if (!resend) {
       const question = text || (attachments.length === 1 ? 'Please review the attached file and help me understand it.' : 'Please review the attached files and help me understand them.');
@@ -894,7 +911,8 @@
     try {
       const history = chat.messages.filter((m) => !m.error).slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
       const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? [notebookContext(nb, chat), titleAsk].filter(Boolean).join('\n') : [titleAsk, learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
-      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.error || `The service returned an error (${response.status}).`); }
+      if (!response.ok) { const data = await response.json().catch(() => ({})); if (data.chatLimit) { try { localStorage.setItem(chatCountKey(), JSON.stringify({ day: dayKey(), n: CHAT_DAILY_LIMIT })); } catch {} } throw new Error(data.error || `The service returned an error (${response.status}).`); }
+      countChat();
       const add = (t) => { streaming.text += t; startReveal(); };
       let failure = '';
       if ((response.headers.get('Content-Type') || '').includes('ndjson') && response.body) {
@@ -949,7 +967,7 @@
         else if (chat.messages.filter((m) => m.role === 'user').length - (chat.analyzedN || 0) >= 6) analyzeSession(nb, chat);
       }
       if (nb) renderSidebar(nb, route.view === 'chat' ? chats.find((c) => c.id === route.chatId) : null);
-      setBusyButtons(false);
+      setBusyButtons(false); renderChatLimit();
     }
   }
 
@@ -983,8 +1001,8 @@
     if (lesson) {
       const st = lessonState(nb, lesson.lesson);
       lines.push(`This session is Lesson ${lesson.index + 1}: "${lesson.lesson.title}". Summary: ${lesson.lesson.summary} Objectives: ${lesson.lesson.objectives.join('; ')}.${lesson.lesson.reason ? ` This lesson was adapted for them: ${lesson.lesson.reason}` : ''} Teach interactively: explain in small steps, use examples, give practice questions, have them explain ideas back, and check understanding before moving on.
-${st.objs ? `Automatic check of what they have shown so far: ${lesson.lesson.objectives.map((o, i) => `"${o}": ${st.objs[i].score >= OBJ_MOSTLY ? 'shown' : st.objs[i].score >= OBJ_PARTLY ? 'partly shown' : 'not shown yet'}`).join('; ')}. Focus on the objectives not shown yet.${chat?.objCheck?.copying >= 0.6 ? ' They have mostly been repeating you or asking for answers: ask them to explain and try things themselves.' : ''}${chat?.objCheck?.confused >= 0.65 ? ' They seem confused right now: slow down and use a simpler example.' : ''}
-` : ''}Lesson completion: the learner completes this lesson by working through it with you and then passing a lesson quiz in the app.${decisionsOn ? ' The app unlocks the quiz automatically once it sees they have shown every objective in their own words, so keep giving them chances to show each one (practice questions, explain it back).' : ''} They have sent ${st.n} message${st.n === 1 ? '' : 's'} so far. Keep the lesson going until they have clearly shown they can do every objective.${decisionsOn
+${st.objs ? `Automatic check of what they have shown so far: ${lesson.lesson.objectives.map((o, i) => `"${o}": ${st.objs[i].score >= OBJ_MOSTLY ? 'shown' : st.objs[i].score >= OBJ_PARTLY ? 'partly shown' : 'not shown yet'}`).join('; ')}. Focus on the objectives not shown yet.${chat?.objCheck && chat.objCheck.independent < 0.6 ? ' They have not yet solved anything fully on their own: give them a practice problem to try without help.' : ''}${chat?.objCheck?.copying >= 0.6 ? ' They have mostly been repeating you or asking for answers: ask them to explain and try things themselves.' : ''}${chat?.objCheck?.confused >= 0.65 ? ' They seem confused right now: slow down and use a simpler example.' : ''}
+` : ''}Lesson completion: the learner completes this lesson by working through it with you and then passing a lesson quiz in the app.${decisionsOn ? ' The app unlocks the quiz automatically once it sees they have shown every objective in their own words, so keep giving them chances to show each one (practice questions, explain it back).' : ''} They have sent ${st.n} message${st.n === 1 ? '' : 's'} so far. Keep the lesson going until they have clearly shown they can do every objective. Never tell them they are done or have mastered it; after each correct answer, raise the challenge a little (a harder variation, a new context, or a "why" question).${decisionsOn
   ? (st.ready ? ' The app has now unlocked the lesson quiz: give a short recap and recommend they take it now (there is a button at the top).' : ' Do not tell them they are ready or to take the quiz yet; the app unlocks it and will let them know.')
   : ` Never declare them ready before at least ${READY_EXCHANGES} of their messages. When they are ready, give a short recap, tell them you recommend taking the lesson quiz now (there is a button for it), and put ${READY_TOKEN} alone on the last line.${st.tutorReady ? ' You already told them they are ready; keep helping with anything they ask and remind them to take the quiz.' : ''}`}`);
     }
@@ -1729,10 +1747,14 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     l.objectives.forEach((o, i) => { q[`obj_${i}`] = { type: 'score', instructions: `Learning objective: "${o}". Based only on what the STUDENT wrote (not what the tutor explained), how well has the student demonstrated this objective?`, criteria: OBJ_RUBRIC }; });
     q.copying = { type: 'noul', instructions: 'Is the student mostly asking the tutor for answers or repeating the tutor, rather than working things out in their own words?' };
     q.confused = { type: 'noul', instructions: 'In their most recent messages, does the student seem confused or stuck?' };
+    q.independent = { type: 'noul', instructions: 'After the tutor explained the ideas, did the student correctly solve at least one practice problem or correctly explain an idea in their own words WITHOUT the tutor giving away the answer?' };
+    q.ready_now = { type: 'noul', instructions: `Would an experienced teacher be confident that this student could now pass a short quiz covering ALL of these objectives without help: ${l.objectives.join('; ')}? Answer no if any objective was only touched briefly, if the student only answered one or two easy questions, or if they still make the same mistake.` };
     try {
       const a = await decide([{ type: 'text', text: `Lesson: ${l.title}\nObjectives:\n${l.objectives.map((o, i) => `${i + 1}. ${o}`).join('\n')}\n\nLesson transcript (Student = the learner):\n` }, { type: 'text', text: fullTranscript(chat) }], q);
+      chat.objPrev = (chat.objectives || []).map((o) => o.score);
       chat.objectives = l.objectives.map((o, i) => ({ score: a[`obj_${i}`]?.score ?? 0, conf: a[`obj_${i}`]?.confidence ?? 0 }));
-      chat.objCheck = { at: Date.now(), n, copying: a.copying?.noul || 0, confused: a.confused?.noul || 0 };
+      chat.objCheck = { at: Date.now(), n, copying: a.copying?.noul ?? 0, confused: a.confused?.noul ?? 0, independent: a.independent?.noul ?? 0, readyNow: a.ready_now?.noul ?? 0 };
+      if (lessonState(nb, l).ready) chat.quizUnlocked = true; // once unlocked, it stays unlocked
       l.objectives.forEach((o, i) => recordMastery(nb, l.id, i, chat.objectives[i], 'lesson'));
       save();
     } catch {} finally { delete jobs[key]; if (route.view === 'chat' && route.chatId === chat.id) refreshLessonBanner(chat); }
@@ -1984,39 +2006,66 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
   // One small Decisions check every few messages: is this going deep, and is there a lot to memorize?
   async function checkChatSignals(chat) {
     const n = chat.messages.filter((m) => m.role === 'user').length;
-    if (!decisionsOn || n < 3 || (chat.signals && n - chat.signals.n < 3)) return;
+    if (!decisionsOn || n < 2 || chat.lessonId || (chat.signals && n - chat.signals.n < 2)) return;
+    const nb = chat.notebookId ? findNb(chat.notebookId) : null;
+    const due = nb ? dueMistakes(nb).slice(0, 8) : [];
+    const q = {
+      deep: { type: 'noul', instructions: 'Is the student working through one subject in depth across this conversation (building understanding step by step over several turns), so that a structured study plan with lessons and quizzes would genuinely help them?' },
+      memorize: { type: 'noul', instructions: 'Does this conversation involve several terms, definitions, facts, or formulas the student will need to remember?' },
+      mid_problem: { type: 'noul', instructions: 'Is the student in the middle of working through a problem or explanation right now, so that a suggestion to do something else would interrupt them?' },
+      stuck: { type: 'noul', instructions: 'In their latest messages, is the student stuck, unsure how to start, or saying they do not understand?' }
+    };
+    if (nb) {
+      q.quiz_fit = { type: 'noul', instructions: 'Has the student practiced the ideas in this conversation and answered correctly on their own several times, so that a short quiz would now be a useful check of what stuck?' };
+      q.materials_fit = { type: 'noul', instructions: 'Does the student mention their class, teacher, textbook, class notes, a worksheet, or homework from school?' };
+      if (due.length) q.warmup_fit = { type: 'noul', instructions: `Is this conversation about the same ideas as any of these questions the student got wrong before?\n${due.map((m) => `- ${oneLine(m.question, 160)}`).join('\n')}` };
+    }
     try {
-      const a = await decide([{ type: 'text', text: `Conversation (Student = the learner):\n` }, { type: 'text', text: fullTranscript(chat, 60000) }], {
-        deep: { type: 'noul', instructions: 'Is the student working through one subject in depth across this conversation (building understanding step by step over several turns), so that a structured study plan with lessons and quizzes would genuinely help them?' },
-        memorize: { type: 'noul', instructions: 'Does this conversation involve several terms, definitions, facts, or formulas the student will need to remember?' }
-      });
-      chat.signals = { n, deep: a.deep?.noul, memorize: a.memorize?.noul }; save();
+      const a = await decide([{ type: 'text', text: `Conversation (Student = the learner):\n` }, { type: 'text', text: fullTranscript(chat, 60000) }], q);
+      const v = (k) => (typeof a[k]?.noul === 'number' ? a[k].noul : undefined);
+      chat.signals = { n, deep: v('deep'), memorize: v('memorize'), midProblem: v('mid_problem'), stuck: v('stuck'), quizFit: v('quiz_fit'), materialsFit: v('materials_fit'), warmupFit: v('warmup_fit') }; save();
       if (route.view === 'chat' && route.chatId === chat.id && !busy) renderTip(chat);
     } catch {}
   }
+  // One suggestion at most, only when it fits what is happening right now (Decisions API signals, with
+  // stricter fallbacks without it), never while the student is mid-problem, and at most once every 4 messages.
+  const MENTIONS_CLASS = /\b(my (class|teacher|textbook|notes|worksheet|homework)|in class|our teacher|syllabus|study guide)\b/i;
+  const SOUNDS_STUCK = /(don'?t (get|know|understand)|confus|stuck|lost|no idea|i'?m not sure|what do you mean)/i;
   function chooseTip(chat) {
-    const nb = chat.notebookId ? findNb(chat.notebookId) : null, users = chat.messages.filter((m) => m.role === 'user').length, seen = chat.tipsSeen || [];
+    const nb = chat.notebookId ? findNb(chat.notebookId) : null, users = chat.messages.filter((m) => m.role === 'user'), n = users.length, seen = chat.tipsSeen || [];
+    const sig = chat.signals || {}, known = (k) => typeof sig[k] === 'number';
+    const lastUser = users[n - 1]?.text || '';
+    const lastAnswer = chat.messages[chat.messages.length - 1];
+    if (known('midProblem') && sig.midProblem >= 0.6) return null; // don't interrupt
     const tips = [];
+    // Stuck: point to the hint buttons (once), right when it is needed.
+    const stuck = known('stuck') ? sig.stuck >= 0.6 : SOUNDS_STUCK.test(lastUser);
+    if (stuck && !featureUse().hints && realAnswer(lastAnswer)) tips.push({ id: 'hints', icon: ic('bulb'), text: '**Stuck?** The hint buttons below give a nudge, a bigger hint, or a similar example, without handing you the answer.', label: '', action: '' });
+    if (chat.lessonId) return tips.find((t) => !seen.includes(t.id)) || null; // lessons stay focused
     if (!nb) {
-      // Only once the chat has gone deep on one subject (judged by the Decisions API, or a long, substantial chat without it).
       if (chatGoingDeep(chat)) tips.push({ id: 'notebook', icon: ic('book'), text: '**Want to go deeper?** Turn this subject into a notebook: a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' });
     } else {
       const match = chat.lessonMatch && nb.plan?.lessons.find((l) => l.id === chat.lessonMatch.lessonId && !l.done);
-      if (match && !chat.lessonId) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: ic('book'), text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id }); }
+      if (match) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: ic('book'), text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id, urgent: true }); }
       const due = dueMistakes(nb).length;
-      if (due && users >= 2) tips.push({ id: 'warmup', icon: ic('review'), text: `**${plural(due, 'question')} you missed before ${due === 1 ? 'is' : 'are'} due for review.** A 5-minute warm-up keeps them fresh.`, label: 'Start warm-up', action: 'warmup' });
-      if (!chat.lessonId && users >= 3) tips.push({ id: 'quiz', icon: ic('quiz'), text: '**Test yourself on this.** A quick quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
-      if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: ic('cards'), text: '**Make flashcards** from your finished lessons for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
-      if (users >= 3 && !(nb.materials || []).length) tips.push({ id: 'materials', icon: ic('clip'), text: '**Using a textbook or class notes?** Upload them and your tutor will follow your class.', label: 'Add materials', href: `#/nb/${nb.id}/materials` });
+      if (due && (known('warmupFit') ? sig.warmupFit >= 0.6 : n === 1)) tips.push({ id: 'warmup', icon: ic('review'), text: `**This connects to ${due === 1 ? 'a question' : `${due} questions`} you missed before.** A 5-minute warm-up locks it in.`, label: 'Start warm-up', action: 'warmup' });
+      if (known('quizFit') ? sig.quizFit >= 0.65 && n >= 5 : n >= 8) tips.push({ id: 'quiz', icon: ic('quiz'), text: '**You’ve practiced this a lot.** A short quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
+      if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: ic('cards'), text: '**Make flashcards** from what you just finished, for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
+      if (!(nb.materials || []).length && (known('materialsFit') ? sig.materialsFit >= 0.6 : users.some((m) => MENTIONS_CLASS.test(m.text || '')))) tips.push({ id: 'materials', icon: ic('clip'), text: '**Following a class?** Upload your notes or study guide and your tutor will match your class.', label: 'Add materials', href: `#/nb/${nb.id}/materials` });
     }
-    if (users >= 2 && !featureUse().hints && realAnswer(chat.messages[chat.messages.length - 1])) tips.push({ id: 'hints', icon: ic('bulb'), text: '**Stuck?** Use the hint buttons below for a nudge, a bigger hint, or a similar example, without being handed the answer.', label: '', action: '' });
-    return tips.find((t) => !seen.includes(t.id)) || null;
+    const tip = tips.find((t) => !seen.includes(t.id)) || null;
+    // Pace: a new suggestion at most once every 4 messages (a matching lesson can always show).
+    const last = chat.lastTip;
+    if (tip && !tip.urgent && last && last.id !== tip.id && n - last.n < 4) return null;
+    return tip;
   }
   function renderTip(chat) {
     const box = $('#messages'); if (!box) return;
     box.querySelector('.tip-card')?.remove();
     const last = chat.messages[chat.messages.length - 1]; if (busy || !last || last.role !== 'assistant' || last.error) return;
     const tip = chooseTip(chat); if (!tip) return;
+    const n = chat.messages.filter((m) => m.role === 'user').length;
+    if (chat.lastTip?.id !== tip.id) { chat.lastTip = { id: tip.id, n }; save(); }
     const rows = box.querySelectorAll('.message-row.assistant'), row = rows[rows.length - 1]; if (!row) return;
     const btn = tip.href ? `<a class="btn btn-soft btn-sm" href="${tip.href}" data-tip="${tip.id}">${esc(tip.label)} →</a>` : tip.action ? `<button type="button" class="btn btn-soft btn-sm" data-action="${tip.action}" data-tip="${tip.id}"${tip.id && tip.action === 'start-lesson' ? ` data-id="${tip.id.replace('lesson-', '')}"` : ''}${chat.notebookId ? ` data-nb="${chat.notebookId}"` : ''}>${esc(tip.label)} →</button>` : '';
     row.querySelector('.message-content').insertAdjacentHTML('beforeend', `<aside class="tip-card"><span class="tip-icon" aria-hidden="true">${tip.icon}</span><div class="tip-text">${mdInline(tip.text)}</div>${btn}<button type="button" class="sb-icon" data-action="dismiss-tip" data-tip="${tip.id}" aria-label="Dismiss suggestion" title="Not now">×</button></aside>`);
