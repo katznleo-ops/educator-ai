@@ -421,7 +421,7 @@
     const before = { bars: [...el.view.querySelectorAll('.progress i')].map((b) => b.style.width), hadResult: !!el.view.querySelector('.result-card'), quizStep: el.view.querySelector('.quiz-card, .flashcard')?.dataset.step };
     let deck = null;
     if (route.view === 'cards') { deck = (nb.decks || []).find((d) => d.id === route.deckId); if (!deck) return go(`#/nb/${nb.id}/review`, { replace: true }); }
-    document.body.dataset.mode = nb ? 'notebook' : 'general'; fitToWindow();
+    document.body.dataset.mode = nb ? 'notebook' : 'general';
     document.body.style.setProperty('--accent', nb ? colorHex(nb.color) : COLORS[0].hex);
     renderSidebar(nb, chat);
     const views = {
@@ -525,19 +525,19 @@
         <div class="progress"><i style="width:${p.pct}%"></i></div>
       </div>
       <nav class="sb-tabs">
-        ${tab('nb-overview', `#/nb/${nb.id}`, '◎', 'Overview')}
-        ${tab('nb-plan', `#/nb/${nb.id}/plan`, '↗', 'Learning plan')}
-        ${tab('nb-quizzes', `#/nb/${nb.id}/quizzes`, '✦', 'Quizzes')}
-        ${tab('nb-review', `#/nb/${nb.id}/review`, '↻', `Review${dueMistakes(nb).length ? ` <b class="sb-badge">${dueMistakes(nb).length}</b>` : ''}`)}
-        ${tab('nb-sessions', `#/nb/${nb.id}/sessions`, '✎', 'Sessions')}
+        ${tab('nb-overview', `#/nb/${nb.id}`, ic('overview'), 'Overview')}
+        ${tab('nb-plan', `#/nb/${nb.id}/plan`, ic('plan'), 'Learning plan')}
+        ${tab('nb-quizzes', `#/nb/${nb.id}/quizzes`, ic('quiz'), 'Quizzes')}
+        ${tab('nb-review', `#/nb/${nb.id}/review`, ic('review'), `Review${dueMistakes(nb).length ? ` <b class="sb-badge">${dueMistakes(nb).length}</b>` : ''}`)}
+        ${tab('nb-sessions', `#/nb/${nb.id}/sessions`, ic('chat'), 'Sessions')}
       </nav>
       <a class="sb-new" href="#/nb/${nb.id}/sessions"><span class="plus-icon">＋</span> New session</a>
       <div class="sb-heading"><span>Sessions in this notebook</span></div>
       <div class="sb-chats">${sessions.map((c) => chatRow(c, `#/nb/${nb.id}/chat/${c.id}`, chat?.id === c.id)).join('') || '<p class="sb-empty">Sessions you start here stay inside this notebook.</p>'}</div>
       <div class="sb-extra">
-        <a class="sb-settings${route.view === 'nb-materials' ? ' active' : ''}" href="#/nb/${nb.id}/materials">📎 Class materials${(nb.materials || []).length ? ` <b class="sb-count">${nb.materials.length}</b>` : ''}</a>
-        <a class="sb-settings${route.view === 'nb-report' ? ' active' : ''}" href="#/nb/${nb.id}/report">📄 Progress report</a>
-        <a class="sb-settings${route.view === 'nb-settings' ? ' active' : ''}" href="#/nb/${nb.id}/settings">⚙ Notebook settings</a></div>`;
+        <a class="sb-settings${route.view === 'nb-materials' ? ' active' : ''}" href="#/nb/${nb.id}/materials"><span>${ic('clip')}</span>Class materials${(nb.materials || []).length ? ` <b class="sb-count">${nb.materials.length}</b>` : ''}</a>
+        <a class="sb-settings${route.view === 'nb-report' ? ' active' : ''}" href="#/nb/${nb.id}/report"><span>${ic('doc')}</span>Progress report</a>
+        <a class="sb-settings${route.view === 'nb-settings' ? ' active' : ''}" href="#/nb/${nb.id}/settings"><span>${ic('settings')}</span>Notebook settings</a></div>`;
   }
   function openSidebar() { el.sidebar.classList.add('open'); el.scrim.classList.add('visible'); }
   function closeSidebar() { el.sidebar.classList.remove('open'); el.scrim.classList.remove('visible'); }
@@ -550,7 +550,7 @@
       <div class="attachment-list"></div>
       <div class="composer-tools">
         <button type="button" class="composer-attach" data-action="attach" title="Attach a photo, PDF, or text file"><span aria-hidden="true">＋</span> Attach</button>
-        ${Recognition ? `<button type="button" class="composer-mic${dictation ? ' listening' : ''}" data-action="dictate" title="Speak your question" aria-label="Speak your question" aria-pressed="${!!dictation}"><span class="mic-dot" aria-hidden="true"></span><span class="mic-label">${dictation ? 'Listening…' : '🎙 Speak'}</span></button>` : ''}
+        ${Recognition ? `<button type="button" class="composer-mic${dictation ? ' listening' : ''}" data-action="dictate" title="Speak your question" aria-label="Speak your question" aria-pressed="${!!dictation}"><span class="mic-dot" aria-hidden="true"></span><span class="mic-label">${dictation ? 'Listening…' : `${ic('mic')} Speak`}</span></button>` : ''}
         <span class="composer-hint">Enter to send · Shift + Enter for a new line</span>
         ${busy ? '<button class="send-button stop" type="button" data-action="stop-answer" aria-label="Stop the answer" title="Stop the answer">■</button>' : '<button class="send-button" type="submit" aria-label="Send" title="Send">↑</button>'}
       </div></form>`;
@@ -595,6 +595,34 @@
   }
 
   // ---------- Chat ----------
+  // Line icons used across the interface (one consistent style instead of emoji).
+  const IC_PATHS = {
+    overview: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+    plan: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
+    quiz: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    review: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/>',
+    chat: '<path d="M5 19V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/>',
+    book: '<path d="M5 19V5.5A2.5 2.5 0 0 1 7.5 3H19v14H7.5A2.5 2.5 0 0 0 5 19.5 2.5 2.5 0 0 0 7.5 22H19v-5"/>',
+    clip: '<path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6"/>',
+    doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    refresh: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
+    spark: '<path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9z"/>',
+    pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+    speaker: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+    flame: '<path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.6-5.3 3.5-8.8 2 1.3 3 3.3 3.2 5.3 1-.7 1.7-1.9 1.9-3.3 2.4 2 3.4 4.5 3.4 6.8 0 3.6-1.6 6.2-5.5 6.2z"/>',
+    clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/>',
+    image: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m20 16-5-5-8 8"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".5"/>',
+    cards: '<rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/>',
+    style: '<path d="M4 6h16M4 12h10M4 18h7"/>'
+  };
+  const ic = (name) => `<svg class="ic ic-${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC_PATHS[name] || ''}</svg>`;
   // Small line icons for the compact message toolbar.
   const ICON = {
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg>',
@@ -697,7 +725,7 @@
     const base = box.value ? box.value.replace(/\s*$/, ' ') : '';
     let finalText = '';
     dictation = { rec, form };
-    const setState = (on) => { if (!btn.isConnected) return; btn.classList.toggle('listening', on); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.mic-label').textContent = on ? 'Listening…' : '🎙 Speak'; };
+    const setState = (on) => { if (!btn.isConnected) return; btn.classList.toggle('listening', on); btn.setAttribute('aria-pressed', String(on)); btn.querySelector('.mic-label').innerHTML = on ? 'Listening…' : `${ic('mic')} Speak`; };
     rec.onresult = (e) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript; }
@@ -724,7 +752,7 @@
       : pct >= 60 ? 'Almost there. Keep explaining things in your own words.' : 'Keep going. Try the questions and explain your thinking.';
     const action = st.state === 'done' ? (next ? `<button type="button" class="btn btn-primary" data-action="start-lesson" data-id="${next.id}">Next lesson →</button>` : '')
       : st.ready ? `<button type="button" class="btn btn-primary btn-glow" data-action="lesson-quiz" data-id="${l.id}">✦ Take the lesson quiz</button>`
-      : '<span class="quiz-lock" title="Unlocks when your tutor sees you’ve got it">🔒 Quiz unlocks soon</span>';
+      : `<span class="quiz-lock" title="Unlocks when your tutor sees you’ve got it">${ic('lock')} Quiz unlocks soon</span>`;
     return `<div class="lesson-banner ${st.state}"><div class="lesson-banner-main"><span class="eyebrow">Lesson ${lesson.index + 1} of ${nb.plan.lessons.length}</span><strong>${esc(l.title)}</strong>
       <div class="lesson-meter"><div class="progress"><i style="width:${pct}%"></i></div><small title="${esc(status)}">${status}</small></div></div>
       <div class="lesson-banner-actions">${action}</div></div>`;
@@ -1157,7 +1185,7 @@ Plan rules: never include or change completed lessons. Keep lessons marked IN PR
         tagMistakes(nb);
         if (planChanged && (nb.materials || []).length) coverMaterials(nb);
         const onResults = event.type === 'quiz' && route.view === 'quiz' && route.quizId === event.quiz.id;
-        if (!onResults) toast(planChanged ? `🔄 Plan adapted: ${plan.note}` : `Your tutor updated what it knows about you.`);
+        if (!onResults) toast(planChanged ? `Plan adapted: ${plan.note}` : `Your tutor updated what it knows about you.`);
       } catch (e) { jobErrors[key] = e.message; if (event.type !== 'quiz') toast(e.message); }
       finally {
         delete jobs[key]; jobs[`adapt:${nb.id}`] -= 1; if (jobs[`adapt:${nb.id}`] <= 0) delete jobs[`adapt:${nb.id}`];
@@ -1462,7 +1490,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
         <div class="next-up-actions"><button type="button" class="btn btn-primary btn-lg" data-action="diagnostic">✦ Start diagnostic</button><button type="button" class="btn btn-ghost" data-action="generate-plan">Skip, build my plan</button></div></div>`;
     }
     const i = nb.plan.lessons.findIndex((l) => !l.done);
-    if (i < 0) return `<div class="card next-up done"><div><span class="eyebrow">Plan complete 🎉</span><h3>You finished every lesson!</h3><p>Take your final check to see how far you’ve come since your diagnostic.</p></div><button type="button" class="btn btn-primary btn-lg" data-action="final-check">Take the final check</button></div>`;
+    if (i < 0) return `<div class="card next-up done"><div><span class="eyebrow">Plan complete</span><h3>You finished every lesson!</h3><p>Take your final check to see how far you’ve come since your diagnostic.</p></div><button type="button" class="btn btn-primary btn-lg" data-action="final-check">Take the final check</button></div>`;
     const l = nb.plan.lessons[i], existing = chats.find((c) => c.lessonId === l.id);
     return `<div class="card next-up"><div><span class="eyebrow">Up next · Lesson ${i + 1} of ${nb.plan.lessons.length} · ~${l.minutes} min</span><h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p></div>
       <button type="button" class="btn btn-primary btn-lg" data-action="start-lesson" data-id="${l.id}">${existing ? 'Continue lesson →' : 'Start lesson →'}</button></div>`;
@@ -1471,7 +1499,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     const p = nbProgress(nb), { attempts, avg } = quizStats(nb), sessions = nbChats(nb);
     el.view.innerHTML = `<div class="page">
       <header class="nb-hero"><span class="nb-icon xl">${esc(nb.icon)}</span><div class="nb-hero-copy"><span class="eyebrow">Notebook</span><h1>${esc(nb.name)}</h1>${nb.goalAI || nb.goal ? `<p class="lead">${esc(nb.goalAI || nb.goal)}</p>` : ''}
-        ${nb.focus || nb.struggles ? `<p class="struggles"><strong>Working on:</strong> ${esc(nb.focus || nb.struggles)}</p>` : ''}<div class="tags">${gradeLabel(nb) ? `<span>${esc(gradeLabel(nb))}</span>` : ''}<span>${esc(PACES[nb.pace])}</span>${nb.deadline ? `<span>🎯 ${esc(new Date(nb.deadline + 'T00:00').toLocaleDateString())}</span>` : ''}</div></div>
+        ${nb.focus || nb.struggles ? `<p class="struggles"><strong>Working on:</strong> ${esc(nb.focus || nb.struggles)}</p>` : ''}<div class="tags">${gradeLabel(nb) ? `<span>${esc(gradeLabel(nb))}</span>` : ''}<span>${esc(PACES[nb.pace])}</span>${nb.deadline ? `<span>${ic('target')} ${esc(new Date(nb.deadline + 'T00:00').toLocaleDateString())}</span>` : ''}</div></div>
         <a class="btn btn-ghost" href="#/nb/${nb.id}/settings">Edit</a></header>
       <div class="stat-grid">
         <div class="stat tint-lilac"><span>Lessons</span><strong>${p.total ? `${p.done}<small>/${p.total}</small>` : '–'}</strong><div class="progress"><i style="width:${p.pct}%"></i></div></div>
@@ -1484,14 +1512,14 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       ${profileCard(nb)}
       ${toolsCard(nb)}
       <div class="action-grid four">
-        <button type="button" class="action-card tint-lilac" data-action="quick-quiz"><span>✦</span><strong>Quiz me</strong><small>5 questions, adapted to your gaps</small></button>
-        <a class="action-card tint-mint" href="#/nb/${nb.id}/review"><span>↻</span><strong>Review</strong><small>${dueMistakes(nb).length ? `${plural(dueMistakes(nb).length, 'question')} due now` : 'Warm-ups, mistakes, flashcards'}</small></a>
-        <a class="action-card tint-peach" href="#/nb/${nb.id}/sessions"><span>✎</span><strong>Ask my tutor</strong><small>Open a free-form session</small></a>
-        <a class="action-card tint-blue" href="#/nb/${nb.id}/materials"><span>📎</span><strong>Class materials</strong><small>${(nb.materials || []).length ? `${plural(nb.materials.length, 'file')} in use` : 'Make it follow your class'}</small></a>
+        <button type="button" class="action-card tint-lilac" data-action="quick-quiz"><span>${ic('quiz')}</span><strong>Quiz me</strong><small>5 questions, adapted to your gaps</small></button>
+        <a class="action-card tint-mint" href="#/nb/${nb.id}/review"><span>${ic('review')}</span><strong>Review</strong><small>${dueMistakes(nb).length ? `${plural(dueMistakes(nb).length, 'question')} due now` : 'Warm-ups, mistakes, flashcards'}</small></a>
+        <a class="action-card tint-peach" href="#/nb/${nb.id}/sessions"><span>${ic('chat')}</span><strong>Ask my tutor</strong><small>Open a free-form session</small></a>
+        <a class="action-card tint-blue" href="#/nb/${nb.id}/materials"><span>${ic('clip')}</span><strong>Class materials</strong><small>${(nb.materials || []).length ? `${plural(nb.materials.length, 'file')} in use` : 'Make it follow your class'}</small></a>
       </div>
       <div class="two-col">
         <section class="card"><div class="card-head"><h3>Recent sessions</h3><a href="#/nb/${nb.id}/sessions">All</a></div>
-          ${sessions.slice(0, 5).map((c) => `<a class="list-row" href="#/nb/${nb.id}/chat/${c.id}"><span>${c.lessonId ? '📘' : '💬'}</span><span class="list-title">${esc(c.title)}</span><small>${timeAgo(c.updatedAt)}</small></a>`).join('') || '<p class="muted">No sessions yet. Start a lesson or ask your tutor anything.</p>'}</section>
+          ${sessions.slice(0, 5).map((c) => `<a class="list-row" href="#/nb/${nb.id}/chat/${c.id}"><span class="row-ic">${c.lessonId ? ic('book') : ic('chat')}</span><span class="list-title">${esc(c.title)}</span><small>${timeAgo(c.updatedAt)}</small></a>`).join('') || '<p class="muted">No sessions yet. Start a lesson or ask your tutor anything.</p>'}</section>
         <section class="card"><div class="card-head"><h3>Recent quiz results</h3><a href="#/nb/${nb.id}/quizzes">All</a></div>
           ${attempts.slice(0, 5).map((a) => `<a class="list-row" href="#/nb/${nb.id}/quiz/${a.quiz.id}"><span class="score-dot ${scoreClass(a.score / a.total)}">${Math.round(a.score / a.total * 100)}%</span><span class="list-title">${esc(a.quiz.title)}</span><small>${timeAgo(a.at)}</small></a>`).join('') || '<p class="muted">No quizzes taken yet.</p>'}</section>
       </div></div>`;
@@ -1512,7 +1540,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       ${as.comparison ? `<p class="assess-start"><strong>Then vs. now:</strong> ${mdInline(as.comparison)}</p>` : ''}
       ${list('Key takeaways from this lesson', as.recap || [], 'recap')}
       ${as.startingPoint ? `<p class="assess-start"><strong>Where we’ll start:</strong> ${mdInline(as.startingPoint)}</p>` : ''}
-      ${as.planNote ? `<div class="assess-plan${as.planChanged ? ' changed' : ''}"><strong>${as.planChanged ? '🔄 I adapted your plan' : '✓ Your plan still fits'}</strong><p>${mdInline(as.planNote)}</p>
+      ${as.planNote ? `<div class="assess-plan${as.planChanged ? ' changed' : ''}"><strong>${as.planChanged ? 'I adapted your plan' : 'Your plan still fits'}</strong>${/^your plan still fits\.?$/i.test(String(as.planNote).trim()) ? '' : `<p>${mdInline(as.planNote)}</p>`}
         ${as.planChanges?.length ? `<ul>${as.planChanges.map((c) => `<li>${mdInline(c)}</li>`).join('')}</ul>` : ''}${as.planChanged ? `<a class="btn btn-soft btn-sm" href="#/nb/${nb.id}/plan">See your updated plan →</a>` : ''}</div>` : ''}
     </div>`;
   }
@@ -1526,13 +1554,13 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       ${(() => { const objs = allObjectives(nb); if (!objs.length) return ''; const got = objs.filter((o) => (masteryOf(nb, o.lessonId, o.i) ?? 0) >= OBJ_MOSTLY).length; return got ? `<div class="mastery-line"><div class="progress"><i style="width:${Math.round(got / objs.length * 100)}%"></i></div><span>${got} of ${plural(objs.length, 'plan objective')} shown in your own words</span></div>` : ''; })()}
       ${p ? `${p.level ? `<p class="profile-level">${mdInline(p.level)}</p>` : ''}${p.summary ? `<div class="md muted-md">${md(p.summary)}</div>` : ''}
       <div class="profile-chips">${p.strengths.length ? `<div><h4>Strong</h4>${chips(p.strengths, 'good')}</div>` : ''}${p.gaps.length ? `<div><h4>Working on</h4>${chips(p.gaps, 'gap')}</div>` : ''}${p.patterns.length ? `<div><h4>Watch for</h4>${chips(p.patterns, 'pattern')}</div>` : ''}</div>` : '<p class="muted">Building your profile from your latest results…</p>'}
-      ${updates.length ? `<div class="timeline"><h4>How your tutor has adapted</h4>${updates.map((u) => `<a class="timeline-row" href="${u.href}"><span class="tl-dot${u.planChanged ? ' changed' : ''}"></span><span class="tl-body"><strong>${esc(u.source)}</strong><span>${mdInline(u.headline)}</span>${u.planChanged ? `<em>🔄 Plan adapted: ${mdInline(u.planNote)}</em>` : ''}</span><small>${timeAgo(u.at)}</small></a>`).join('')}</div>` : ''}
+      ${updates.length ? `<div class="timeline"><h4>How your tutor has adapted</h4>${updates.map((u) => `<a class="timeline-row" href="${u.href}"><span class="tl-dot${u.planChanged ? ' changed' : ''}"></span><span class="tl-body"><strong>${esc(u.source)}</strong><span>${mdInline(u.headline)}</span>${u.planChanged ? `<em>Plan adapted: ${mdInline(u.planNote)}</em>` : ''}</span><small>${timeAgo(u.at)}</small></a>`).join('')}</div>` : ''}
     </section>`;
   }
   function lessonOutcomeHtml(nb, quiz, attempt) {
     const lesson = quiz.lessonId && nb.plan?.lessons.find((l) => l.id === quiz.lessonId); if (!lesson || !attempt.lessonOutcome) return '';
     const i = nb.plan.lessons.indexOf(lesson), st = lessonState(nb, lesson), next = nb.plan.lessons.find((l) => !l.done);
-    if (attempt.lessonOutcome === 'completed') return `<div class="outcome done"><strong>🎉 Lesson ${i + 1} complete!</strong><p>You worked through it and passed the quiz.${next ? ` I recommend starting the next lesson while you’re on a roll.` : ' That was your last lesson. Time for your final check!'}</p>${next ? `<button type="button" class="btn btn-primary" data-action="start-lesson" data-id="${next.id}">Start Lesson ${nb.plan.lessons.indexOf(next) + 1} →</button>` : '<button type="button" class="btn btn-primary" data-action="final-check">Take the final check →</button>'}</div>`;
+    if (attempt.lessonOutcome === 'completed') return `<div class="outcome done"><strong>Lesson ${i + 1} complete!</strong><p>You worked through it and passed the quiz.${next ? ` I recommend starting the next lesson while you’re on a roll.` : ' That was your last lesson. Time for your final check!'}</p>${next ? `<button type="button" class="btn btn-primary" data-action="start-lesson" data-id="${next.id}">Start Lesson ${nb.plan.lessons.indexOf(next) + 1} →</button>` : '<button type="button" class="btn btn-primary" data-action="final-check">Take the final check →</button>'}</div>`;
     if (attempt.lessonOutcome === 'needs-session') return `<div class="outcome mid"><strong>Great score!</strong><p>To complete Lesson ${i + 1}, finish working through it with your tutor first. Once it unlocks, pass the quiz again.</p><button type="button" class="btn btn-primary" data-action="start-lesson" data-id="${lesson.id}">Continue the lesson →</button></div>`;
     return `<div class="outcome low"><strong>Not quite there yet</strong><p>You need 70% to complete Lesson ${i + 1}. I recommend going over your mistakes with your tutor, then retaking the quiz.</p><button type="button" class="btn btn-primary" data-action="review-mistakes">Go over my mistakes →</button></div>`;
   }
@@ -1557,21 +1585,21 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
         <p class="plan-rule">Each lesson completes after a real session with your tutor and a passed lesson quiz (70%+).</p>
         <div class="hero-actions"><button type="button" class="btn btn-ghost" data-action="regenerate-plan">↻ Regenerate plan</button></div></header>
       ${jobs[`adapt:${nb.id}`] ? `<div class="adapt-banner working"><span class="spinner sm"></span><div><strong>Your tutor is adapting this plan…</strong><p>${stepsHtml(`adapt:${nb.id}`, 'adapt')} Lessons you haven’t started may change.</p></div></div>` : ''}
-      ${(() => { const u = (nb.updates || []).find((x) => x.planChanged); return u && !jobs[`adapt:${nb.id}`] ? `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">🔄</span><div><strong>Adapted ${timeAgo(u.at).toLowerCase()} after ${esc(u.source)}</strong><p>${mdInline(u.planNote)}</p></div></div>` : ''; })()}
+      ${(() => { const u = (nb.updates || []).find((x) => x.planChanged); return u && !jobs[`adapt:${nb.id}`] ? `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">${ic('refresh')}</span><div><strong>Adapted ${timeAgo(u.at).toLowerCase()} after ${esc(u.source)}</strong><p>${mdInline(u.planNote)}</p></div></div>` : ''; })()}
       <ol class="lesson-list">${nb.plan.lessons.map((l, i) => {
         const session = chats.find((c) => c.lessonId === l.id), st = lessonState(nb, l);
         const stateTag = st.state === 'learning' ? '<span class="state-tag learning">In progress</span>' : st.state === 'ready' ? `<span class="state-tag ready">${st.last && st.lastRatio < PASS_RATIO ? 'Retake the quiz' : 'Ready for the quiz'}</span>` : '';
         const badge = !l.done && !session && l.badge ? `<span class="lesson-badge ${l.badge}">${l.badge === 'new' ? 'New for you' : 'Updated'}</span>` : '';
         return `<li class="lesson${l.done ? ' done' : ''}${badge ? ' adapted' : ''}">
           <span class="lesson-check" data-id="${l.id}" aria-label="${l.done ? 'Completed' : `Lesson ${i + 1}`}">${l.done ? '✓' : i + 1}</span>
-          <div class="lesson-body"><div class="lesson-meta"><span>Lesson ${i + 1}</span><span>~${l.minutes} min</span>${l.done ? '<span class="done-tag">Completed</span>' : ''}${stateTag}${badge}${coveredByMaterials(nb, l.id) ? '<span class="class-tag" title="Your class materials cover this lesson">📎 In your class</span>' : ''}</div>
+          <div class="lesson-body"><div class="lesson-meta"><span>Lesson ${i + 1}</span><span>~${l.minutes} min</span>${l.done ? '<span class="done-tag">Completed</span>' : ''}${stateTag}${badge}${coveredByMaterials(nb, l.id) ? `<span class="class-tag" title="Your class materials cover this lesson">${ic('clip')} In your class</span>` : ''}</div>
             <h3>${esc(l.title)}</h3><p>${esc(l.summary)}</p>
             ${!l.done && l.reason && badge ? `<p class="lesson-reason">↳ ${mdInline(l.reason)}</p>` : ''}
             ${l.done && jobs[`debrief:${l.id}`] ? '<p class="lesson-debrief working"><span class="spinner sm"></span> Your tutor is reviewing this lesson…</p>' : l.done && l.debrief ? `<p class="lesson-debrief"><strong>Tutor’s note:</strong> ${mdInline(l.debrief.headline)}</p>` : ''}
             ${l.objectives.length ? `<ul class="objectives">${l.objectives.map((o, oi) => { const m = masteryOf(nb, l.id, oi); return `<li class="${m >= OBJ_MOSTLY ? 'm-got' : m >= OBJ_PARTLY ? 'm-part' : ''}"${m !== null ? ` title="${m >= OBJ_MOSTLY ? 'You’ve shown this' : m >= OBJ_PARTLY ? 'Partly shown' : 'Not shown yet'}"` : ''}>${mdInline(o)}</li>`; }).join('')}</ul>` : ''}
             ${l.done && l.recap?.length ? `<details class="recap"><summary>Key takeaways</summary><ul>${l.recap.map((r) => `<li>${mdInline(r)}</li>`).join('')}</ul></details>` : ''}
             <div class="lesson-actions">${st.state === 'ready' ? `<button type="button" class="btn btn-primary" data-action="lesson-quiz" data-id="${l.id}">✦ Take the lesson quiz</button><button type="button" class="btn btn-ghost" data-action="start-lesson" data-id="${l.id}">Back to the lesson</button>`
-              : `<button type="button" class="btn ${l.done ? 'btn-soft' : 'btn-primary'}" data-action="start-lesson" data-id="${l.id}">${session ? (l.done ? 'Review lesson' : 'Continue lesson') : 'Start lesson'} →</button>${l.done ? `<button type="button" class="btn btn-ghost" data-action="lesson-quiz" data-id="${l.id}">Quiz me again</button>` : '<span class="quiz-lock">🔒 Quiz unlocks during the lesson</span>'}`}</div></div></li>`;
+              : `<button type="button" class="btn ${l.done ? 'btn-soft' : 'btn-primary'}" data-action="start-lesson" data-id="${l.id}">${session ? (l.done ? 'Review lesson' : 'Continue lesson') : 'Start lesson'} →</button>${l.done ? `<button type="button" class="btn btn-ghost" data-action="lesson-quiz" data-id="${l.id}">Quiz me again</button>` : `<span class="quiz-lock">${ic('lock')} Quiz unlocks during the lesson</span>`}`}</div></div></li>`;
       }).join('')}</ol></div>`;
   }
 
@@ -1607,7 +1635,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       <header class="page-hero"><span class="eyebrow">Sessions</span><h1>Ask your <em>${esc(nb.name)}</em> tutor</h1><p class="lead">Sessions are private to this notebook. Your tutor knows your goal, plan, and quiz results.</p></header>
       ${composer('nb-new', `Start a new ${nb.name} session…`, { big: true })}
       <div class="card"><div class="card-head"><h3>All sessions</h3><span class="muted">${sessions.length}</span></div>
-        ${sessions.map((c) => `<a class="list-row" href="#/nb/${nb.id}/chat/${c.id}"><span>${c.lessonId ? '📘' : '💬'}</span><span class="list-title">${esc(c.title)}</span><small>${plural(c.messages.filter((m) => m.role === 'user').length, 'message')} · ${timeAgo(c.updatedAt)}</small></a>`).join('') || '<p class="muted">No sessions yet.</p>'}</div></div>`;
+        ${sessions.map((c) => `<a class="list-row" href="#/nb/${nb.id}/chat/${c.id}"><span class="row-ic">${c.lessonId ? ic('book') : ic('chat')}</span><span class="list-title">${esc(c.title)}</span><small>${plural(c.messages.filter((m) => m.role === 'user').length, 'message')} · ${timeAgo(c.updatedAt)}</small></a>`).join('') || '<p class="muted">No sessions yet.</p>'}</div></div>`;
     $('#composer-nb-new').focus({ preventScroll: true });
   }
 
@@ -1649,12 +1677,12 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
         ${lessonOutcomeHtml(nb, quiz, a)}
         ${quiz.kind === 'final' ? beforeAfterHtml(nb, a) : ''}
         ${assessmentHtml(nb, quiz, a)}
-        <p class="lead">${quiz.kind === 'diagnostic' ? (assessing ? '' : nb.plan ? '' : 'Next, let’s turn this into a plan made for you.') : a.assessment || assessing ? '' : ratio === 1 ? 'Perfect score! 🎉' : ratio >= 0.8 ? 'Great work. You know this well.' : ratio >= 0.5 ? 'Solid start. Review the misses below.' : 'This is a good topic to revisit with your tutor.'}</p>
+        <p class="lead">${quiz.kind === 'diagnostic' ? (assessing ? '' : nb.plan ? '' : 'Next, let’s turn this into a plan made for you.') : a.assessment || assessing ? '' : ratio === 1 ? 'Perfect score!' : ratio >= 0.8 ? 'Great work. You know this well.' : ratio >= 0.5 ? 'Solid start. Review the misses below.' : 'This is a good topic to revisit with your tutor.'}</p>
         <div class="form-actions center">${quiz.kind === 'diagnostic' && !nb.plan && !assessing ? '<button type="button" class="btn btn-primary btn-lg" data-action="plan-from-diagnostic">✦ Build my learning plan from these results</button>' : ''}${missed.length ? `<button type="button" class="btn ${quiz.kind === 'diagnostic' && !nb.plan ? 'btn-ghost' : 'btn-primary'} btn-lg" data-action="review-mistakes">Go over my mistakes with the tutor</button>` : ''}${quiz.kind === 'review' ? '' : '<button type="button" class="btn btn-ghost btn-lg" data-action="retake-quiz">↻ New questions</button>'}</div></div>
       ${!assessing ? (() => { const r = coach(nb).filter((x) => !(x.btn.href || '').endsWith(quiz.id))[0]; return r ? `<section class="next-step"><span class="coach-icon" aria-hidden="true">${r.icon}</span><div><span class="eyebrow">I recommend next</span><strong>${esc(r.title)}</strong><small>${mdInline(r.why)}</small></div>${recButton(r)}</section>` : ''; })() : ''}
       <h2 class="section-title">Review</h2>
       <ol class="review-list">${quiz.questions.map((q, i) => { const ok = isRight(q, a.answers[i]); return `<li class="review ${ok ? 'good' : 'bad'}"><div class="review-head"><span>${ok ? '✓' : '✗'}</span><div class="md">${md(q.question)}</div>${confs[i] ? `<span class="conf-tag conf-${confs[i]}">${CONFIDENCE[confs[i]]}</span>` : ''}</div>
-        ${ok && !isShort(q) ? '' : `<p><span class="label">Your answer</span> ${mdInline(answerLabel(q, a.answers[i]))}${isShort(q) && a.answers[i]?.level ? ` <span class="grade-tag">${esc(a.answers[i].level)}</span>` : ''}</p>`}<p><span class="label">${isShort(q) ? 'Model answer' : 'Correct answer'}</span> ${mdInline(correctLabel(q))}</p>${q.explanation ? `<div class="md muted-md">${md(q.explanation)}</div>` : ''}</li>`; }).join('')}</ol></div>`;
+        ${ok && !isShort(q) ? '' : `<p><span class="tag-label">Your answer</span> ${mdInline(answerLabel(q, a.answers[i]))}${isShort(q) && a.answers[i]?.level ? ` <span class="grade-tag">${esc(a.answers[i].level)}</span>` : ''}</p>`}<p><span class="tag-label">${isShort(q) ? 'Model answer' : 'Correct answer'}</span> ${mdInline(correctLabel(q))}</p>${q.explanation ? `<div class="md muted-md">${md(q.explanation)}</div>` : ''}</li>`; }).join('')}</ol></div>`;
   }
 
   // ---------- Gemini Decisions API (separate key; every feature falls back gracefully without it) ----------
@@ -1827,18 +1855,18 @@ ${askedForPrompt([...existing, ...asked], 7000).map((x) => `- ${x}`).join('\n')}
     let body;
     if (ans) {
       const ok = isRight(q, ans), lvl = Math.max(0, Math.min(3, Math.round(ans.score)));
-      body = `<div class="short-answer-echo"><span class="label">Your answer</span><div>${esc(ans.text).replace(/\n/g, '<br>')}</div></div>
+      body = `<div class="short-answer-echo"><span class="tag-label">Your answer</span><div>${esc(ans.text).replace(/\n/g, '<br>')}</div></div>
         <div class="feedback ${ok ? 'good' : 'bad'}"><strong>${ans.self ? (ok ? '✓ Nice, you marked yourself right.' : 'Marked for review.') : `${['✗', '◐', '✓', '✓'][lvl]} ${SHORT_LEVELS[lvl]}${conf === 'certain' && !ok ? ', and you were sure. Worth a closer look.' : ''}`}</strong>
           ${ans.self ? '' : `<div class="grade-meter"><i style="width:${Math.round(ans.score / 3 * 100)}%"></i></div>`}${ans.misconception >= 0.6 && !ans.self ? '<p>⚠ Your answer may include a misconception. Compare it with the model answer below.</p>' : ''}
-          <div class="model-answer"><span class="label">Model answer</span> ${mdInline(q.modelAnswer)}</div>${q.explanation ? `<div class="md">${md(q.explanation)}</div>` : ''}</div>
+          <div class="model-answer"><span class="tag-label">Model answer</span> ${mdInline(q.modelAnswer)}</div>${q.explanation ? `<div class="md">${md(q.explanation)}</div>` : ''}</div>
         <div class="form-actions"><button type="button" class="btn btn-primary btn-lg" data-action="next-question">${index + 1 === total ? 'See results' : 'Next question →'}</button></div>`;
-    } else if (pr.grading) body = `<div class="short-answer-echo"><span class="label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div></div><div class="grading"><span class="spinner sm"></span> Checking your answer against the rubric…</div>`;
-    else if (pr.selfGrade) body = `<div class="short-answer-echo"><span class="label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div></div>
-        <div class="feedback self"><strong>Compare with the model answer and grade yourself honestly</strong><div class="model-answer"><span class="label">Model answer</span> ${mdInline(q.modelAnswer)}</div>
+    } else if (pr.grading) body = `<div class="short-answer-echo"><span class="tag-label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div></div><div class="grading"><span class="spinner sm"></span> Checking your answer against the rubric…</div>`;
+    else if (pr.selfGrade) body = `<div class="short-answer-echo"><span class="tag-label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div></div>
+        <div class="feedback self"><strong>Compare with the model answer and grade yourself honestly</strong><div class="model-answer"><span class="tag-label">Model answer</span> ${mdInline(q.modelAnswer)}</div>
         <div class="self-grade"><button type="button" class="btn btn-ghost" data-action="self-grade" data-score="0">Not yet</button><button type="button" class="btn btn-ghost" data-action="self-grade" data-score="1.5">Partly</button><button type="button" class="btn btn-primary" data-action="self-grade" data-score="3">I got it</button></div></div>`;
     else {
       const pending = typeof pr.pendingShort === 'string';
-      body = pending ? `<div class="short-answer-echo"><span class="label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div><button type="button" class="link-button" data-action="short-edit">Edit</button></div>`
+      body = pending ? `<div class="short-answer-echo"><span class="tag-label">Your answer</span><div>${esc(pr.pendingShort).replace(/\n/g, '<br>')}</div><button type="button" class="link-button" data-action="short-edit">Edit</button></div>`
         : `<label class="sr-only" for="shortAnswer">Your answer</label><textarea id="shortAnswer" class="short-input" rows="4" maxlength="3000" placeholder="Explain in your own words…">${esc(pr.shortDraft || '')}</textarea>
           <div class="form-actions"><button type="button" class="btn btn-primary" data-action="short-submit">Submit answer</button></div>`;
       body += `<div class="confidence${pending ? ' show' : ''}" role="group" aria-label="How sure are you?"><span>How sure are you?</span>${Object.entries(CONFIDENCE).map(([k, label], i) => `<button type="button" class="conf-chip conf-${k}" data-action="confidence" data-level="${k}"${pending ? '' : ' disabled'}><kbd>${['G', 'F', 'C'][i]}</kbd>${label}</button>`).join('')}</div>`;
@@ -1910,7 +1938,7 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     const slot = $('.lesson-brief-slot'); if (!slot) return;
     if (jobs[`brief:${chat.id}`]) { slot.innerHTML = '<section class="brief loading"><span class="spinner sm"></span><div><strong>Welcome back!</strong><p>Pulling together what you covered so far…</p></div></section>'; return; }
     const b = chat.brief; if (!b) { slot.innerHTML = ''; return; }
-    slot.innerHTML = `<section class="brief"><div class="brief-head"><span class="brief-icon" aria-hidden="true">👋</span><div><span class="eyebrow">Welcome back · here’s what you covered</span></div><button type="button" class="sb-icon" data-action="hide-brief" aria-label="Hide recap" title="Hide">×</button></div>
+    slot.innerHTML = `<section class="brief"><div class="brief-head"><span class="brief-icon" aria-hidden="true">${ic('clock')}</span><div><span class="eyebrow">Welcome back · here’s what you covered</span></div><button type="button" class="sb-icon" data-action="hide-brief" aria-label="Hide recap" title="Hide">×</button></div>
       <ul>${b.covered.map((c) => `<li>${mdInline(c)}</li>`).join('')}</ul>
       ${b.leftOff ? `<p><strong>Where you left off:</strong> ${mdInline(b.leftOff)}</p>` : ''}${b.next ? `<p class="brief-next"><strong>I recommend:</strong> ${mdInline(b.next)}</p>` : ''}
       <button type="button" class="btn btn-primary btn-sm" data-action="hide-brief" data-focus="1">Pick up where I left off →</button></section>`;
@@ -1971,17 +1999,17 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     const tips = [];
     if (!nb) {
       // Only once the chat has gone deep on one subject (judged by the Decisions API, or a long, substantial chat without it).
-      if (chatGoingDeep(chat)) tips.push({ id: 'notebook', icon: '📓', text: '**Want to go deeper?** Turn this subject into a notebook: a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' });
+      if (chatGoingDeep(chat)) tips.push({ id: 'notebook', icon: ic('book'), text: '**Want to go deeper?** Turn this subject into a notebook: a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' });
     } else {
       const match = chat.lessonMatch && nb.plan?.lessons.find((l) => l.id === chat.lessonMatch.lessonId && !l.done);
-      if (match && !chat.lessonId) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: '📘', text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id }); }
+      if (match && !chat.lessonId) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: ic('book'), text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id }); }
       const due = dueMistakes(nb).length;
-      if (due && users >= 2) tips.push({ id: 'warmup', icon: '↻', text: `**${plural(due, 'question')} you missed before ${due === 1 ? 'is' : 'are'} due for review.** A 5-minute warm-up keeps them fresh.`, label: 'Start warm-up', action: 'warmup' });
-      if (!chat.lessonId && users >= 3) tips.push({ id: 'quiz', icon: '✦', text: '**Test yourself on this.** A quick quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
-      if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: '🃏', text: '**Make flashcards** from your finished lessons for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
-      if (users >= 3 && !(nb.materials || []).length) tips.push({ id: 'materials', icon: '📎', text: '**Using a textbook or class notes?** Upload them and your tutor will follow your class.', label: 'Add materials', href: `#/nb/${nb.id}/materials` });
+      if (due && users >= 2) tips.push({ id: 'warmup', icon: ic('review'), text: `**${plural(due, 'question')} you missed before ${due === 1 ? 'is' : 'are'} due for review.** A 5-minute warm-up keeps them fresh.`, label: 'Start warm-up', action: 'warmup' });
+      if (!chat.lessonId && users >= 3) tips.push({ id: 'quiz', icon: ic('quiz'), text: '**Test yourself on this.** A quick quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
+      if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: ic('cards'), text: '**Make flashcards** from your finished lessons for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
+      if (users >= 3 && !(nb.materials || []).length) tips.push({ id: 'materials', icon: ic('clip'), text: '**Using a textbook or class notes?** Upload them and your tutor will follow your class.', label: 'Add materials', href: `#/nb/${nb.id}/materials` });
     }
-    if (users >= 2 && !featureUse().hints && realAnswer(chat.messages[chat.messages.length - 1])) tips.push({ id: 'hints', icon: '💡', text: '**Stuck?** Use the hint buttons below for a nudge, a bigger hint, or a similar example, without being handed the answer.', label: '', action: '' });
+    if (users >= 2 && !featureUse().hints && realAnswer(chat.messages[chat.messages.length - 1])) tips.push({ id: 'hints', icon: ic('bulb'), text: '**Stuck?** Use the hint buttons below for a nudge, a bigger hint, or a similar example, without being handed the answer.', label: '', action: '' });
     return tips.find((t) => !seen.includes(t.id)) || null;
   }
   function renderTip(chat) {
@@ -1997,14 +2025,14 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
   function toolsCard(nb) {
     const f = featureUse(); if (f.toolsHiddenUntil && Date.now() < f.toolsHiddenUntil) return '';
     const tools = [
-      ['warmup', '↻', 'Warm-up review', 'Missed questions come back right before you’d forget them.', `#/nb/${nb.id}/review`],
-      ['flashcards', '🃏', 'Flashcards', 'A deck built from your lessons and your gaps.', `#/nb/${nb.id}/review`],
-      ['materials', '📎', 'Class materials', 'Upload notes or a syllabus so your tutor follows your class.', `#/nb/${nb.id}/materials`],
-      ['hints', '💡', 'Hint buttons', 'Under every tutor reply: a nudge, a bigger hint, or a similar example.', ''],
-      ['listen', '🔊', 'Listen', 'Have any answer read aloud, with math spoken in words.', ''],
-      ['voice', '🎙', 'Speak', 'Ask your question out loud instead of typing.', ''],
-      ['style', '💬', 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', '#/account'],
-      ['report', '📄', 'Progress report', 'A one-page summary to share with a parent or teacher.', `#/nb/${nb.id}/report`]
+      ['warmup', ic('review'), 'Warm-up review', 'Missed questions come back right before you’d forget them.', `#/nb/${nb.id}/review`],
+      ['flashcards', ic('cards'), 'Flashcards', 'A deck built from your lessons and your gaps.', `#/nb/${nb.id}/review`],
+      ['materials', ic('clip'), 'Class materials', 'Upload notes or a syllabus so your tutor follows your class.', `#/nb/${nb.id}/materials`],
+      ['hints', ic('bulb'), 'Hint buttons', 'Under every tutor reply: a nudge, a bigger hint, or a similar example.', ''],
+      ['listen', ic('speaker'), 'Listen', 'Have any answer read aloud, with math spoken in words.', ''],
+      ['voice', ic('mic'), 'Speak', 'Ask your question out loud instead of typing.', ''],
+      ['style', ic('style'), 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', '#/account'],
+      ['report', ic('doc'), 'Progress report', 'A one-page summary to share with a parent or teacher.', `#/nb/${nb.id}/report`]
     ].filter(([id]) => !f[id]).slice(0, 3);
     if (!tools.length) return '';
     return `<section class="card tools-card"><div class="card-head"><h3>Tools you haven’t tried yet</h3><button type="button" class="link-button" data-action="hide-tools">Not now</button></div>
@@ -2045,26 +2073,26 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     if (!nb.plan) {
       const diag = diagnosticOf(nb);
       if (!diag) add(100, '◎', 'Take your diagnostic', '8 quick questions so your tutor knows exactly where to start. Everything else builds on it.', { action: 'diagnostic', label: 'Start diagnostic' });
-      else if (diagnosticSummary(nb)) add(100, '✦', 'Build your learning plan', 'Your diagnostic is done. Your plan will start right where you are.', { action: 'generate-plan', label: 'Build my plan' });
+      else if (diagnosticSummary(nb)) add(100, ic('plan'), 'Build your learning plan', 'Your diagnostic is done. Your plan will start right where you are.', { action: 'generate-plan', label: 'Build my plan' });
       else add(100, '◎', 'Finish your diagnostic', 'You’re partway through. Finish it so your plan starts in the right place.', { href: `#/nb/${nb.id}/quiz/${diag.id}`, label: 'Continue' });
     }
-    if (due) add(97, '↻', `Do your warm-up (${plural(due, 'question')} due)`, 'These are questions you missed before. Reviewing them right when they’re due is how they stick for good.', { action: 'warmup', label: 'Start warm-up' });
+    if (due) add(97, ic('review'), `Do your warm-up (${plural(due, 'question')} due)`, 'These are questions you missed before. Reviewing them right when they’re due is how they stick for good.', { action: 'warmup', label: 'Start warm-up' });
     if (nb.plan) {
       const lessons = nb.plan.lessons, idx = lessons.findIndex((l) => !l.done);
-      if (idx < 0) { if (!nb.finalAt) add(99, '🏁', 'Take your final check', 'You finished every lesson. A final check shows how far you’ve come since your diagnostic.', { action: 'final-check', label: 'Start final check' }); }
+      if (idx < 0) { if (!nb.finalAt) add(99, ic('flag'), 'Take your final check', 'You finished every lesson. A final check shows how far you’ve come since your diagnostic.', { action: 'final-check', label: 'Start final check' }); }
       else {
         const l = lessons[idx], st = lessonState(nb, l), name = `Lesson ${idx + 1}: ${l.title}`;
-        if (st.last && st.lastRatio < PASS_RATIO && st.last.a.at > (st.session?.updatedAt || 0)) add(96, '↺', `Go over ${name} again`, `Your last lesson quiz scored ${st.last.a.score}/${st.last.a.total}. Review the mistakes with your tutor, then retake it. You need 70% to complete the lesson.`, { href: `#/nb/${nb.id}/quiz/${st.last.q.id}`, label: 'Review my mistakes' });
-        else if (st.state === 'ready') add(95, '✦', `Take the quiz for ${name}`, `You’ve ${decisionsOn ? 'shown every objective in your own words' : `worked through this lesson${st.tutorReady ? ' and your tutor says you’re ready' : ''}`}. Pass the quiz (70%+) to complete it.`, { action: 'lesson-quiz', id: l.id, label: 'Take the lesson quiz' });
-        else if (st.state === 'learning') add(90, '✎', `Continue ${name}`, 'Pick up where you left off. Try the practice questions and explain things in your own words. The quiz unlocks once your tutor sees you’ve got it.', { action: 'start-lesson', id: l.id, label: 'Continue lesson' });
-        else add(85, '→', `Start ${name}`, l.reason ? `Adapted for you: ${l.reason}` : (l.summary || 'Your next lesson is ready.'), { action: 'start-lesson', id: l.id, label: 'Start lesson' });
+        if (st.last && st.lastRatio < PASS_RATIO && st.last.a.at > (st.session?.updatedAt || 0)) add(96, ic('review'), `Go over ${name} again`, `Your last lesson quiz scored ${st.last.a.score}/${st.last.a.total}. Review the mistakes with your tutor, then retake it. You need 70% to complete the lesson.`, { href: `#/nb/${nb.id}/quiz/${st.last.q.id}`, label: 'Review my mistakes' });
+        else if (st.state === 'ready') add(95, ic('quiz'), `Take the quiz for ${name}`, `You’ve ${decisionsOn ? 'shown every objective in your own words' : `worked through this lesson${st.tutorReady ? ' and your tutor says you’re ready' : ''}`}. Pass the quiz (70%+) to complete it.`, { action: 'lesson-quiz', id: l.id, label: 'Take the lesson quiz' });
+        else if (st.state === 'learning') add(90, ic('pencil'), `Continue ${name}`, 'Pick up where you left off. Try the practice questions and explain things in your own words. The quiz unlocks once your tutor sees you’ve got it.', { action: 'start-lesson', id: l.id, label: 'Continue lesson' });
+        else add(85, ic('arrow'), `Start ${name}`, l.reason ? `Adapted for you: ${l.reason}` : (l.summary || 'Your next lesson is ready.'), { action: 'start-lesson', id: l.id, label: 'Start lesson' });
       }
       const lastQuizAt = Math.max(0, ...nb.quizzes.flatMap((q) => q.attempts.map((a) => a.at)));
       const doneCount = lessons.filter((l) => l.done).length;
-      if (doneCount && Date.now() - lastQuizAt > 5 * DAY) add(70, '✦', 'Take a quick review quiz', `Your last quiz was ${lastQuizAt ? timeAgo(lastQuizAt).toLowerCase() : 'a while ago'}. A short one keeps earlier lessons fresh.`, { action: 'quick-quiz', label: 'Quiz me' });
-      if (doneCount >= 2 && !(nb.decks || []).length) add(60, '🃏', 'Make flashcards from what you’ve learned', 'A quick deck from your completed lessons for spare minutes, with extra cards on your gaps.', { action: 'make-deck', label: 'Make flashcards' });
-      if (!(nb.materials || []).length) add(40, '📎', 'Add your class materials', 'Upload a syllabus, notes, or a study guide, and your tutor will follow your actual class.', { href: `#/nb/${nb.id}/materials`, label: 'Add materials' });
-      if ((nb.updates || []).length >= 4 && (!nb.report || Date.now() - nb.report.at > 7 * DAY)) add(30, '📄', 'Share a progress report', 'A one-page summary for you, a parent, or a teacher.', { href: `#/nb/${nb.id}/report`, label: 'Open report' });
+      if (doneCount && Date.now() - lastQuizAt > 5 * DAY) add(70, ic('quiz'), 'Take a quick review quiz', `Your last quiz was ${lastQuizAt ? timeAgo(lastQuizAt).toLowerCase() : 'a while ago'}. A short one keeps earlier lessons fresh.`, { action: 'quick-quiz', label: 'Quiz me' });
+      if (doneCount >= 2 && !(nb.decks || []).length) add(60, ic('cards'), 'Make flashcards from what you’ve learned', 'A quick deck from your completed lessons for spare minutes, with extra cards on your gaps.', { action: 'make-deck', label: 'Make flashcards' });
+      if (!(nb.materials || []).length) add(40, ic('clip'), 'Add your class materials', 'Upload a syllabus, notes, or a study guide, and your tutor will follow your actual class.', { href: `#/nb/${nb.id}/materials`, label: 'Add materials' });
+      if ((nb.updates || []).length >= 4 && (!nb.report || Date.now() - nb.report.at > 7 * DAY)) add(30, ic('doc'), 'Share a progress report', 'A one-page summary for you, a parent, or a teacher.', { href: `#/nb/${nb.id}/report`, label: 'Open report' });
     }
     recs.sort((a, b) => b.p - a.p);
     recs.forEach((r) => { r.id = r.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 60); });
@@ -2102,7 +2130,7 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
   function streakCard(extra = '') {
     const s = streakInfo();
     const msg = s.studiedToday ? (s.days >= s.goal ? 'Weekly goal reached. Amazing consistency!' : `${s.goal - s.days} more day${s.goal - s.days === 1 ? '' : 's'} to hit your weekly goal.`) : s.streak ? `Study today to keep your ${s.streak}-day streak going.` : 'Study today to start a streak.';
-    return `<div class="streak-card ${extra}"><div class="streak-flame${s.studiedToday ? ' lit' : ''}" aria-hidden="true">🔥</div><div class="streak-copy"><strong>${s.streak ? `${s.streak}-day streak` : 'No streak yet'}</strong><small>${msg}</small></div>
+    return `<div class="streak-card ${extra}"><div class="streak-flame${s.studiedToday ? ' lit' : ''}" aria-hidden="true">${ic('flame')}</div><div class="streak-copy"><strong>${s.streak ? `${s.streak}-day streak` : 'No streak yet'}</strong><small>${msg}</small></div>
       <div class="week-dots" aria-label="${s.days} of ${s.goal} study days this week">${s.week.map((d) => `<span class="wd${d.done ? ' done' : ''}${d.today ? ' today' : ''}${d.future ? ' future' : ''}"><i></i>${d.label}</span>`).join('')}<em>${s.days}/${s.goal}</em></div></div>`;
   }
   function sparkline(values) {
@@ -2166,13 +2194,13 @@ Make 10 to 14 cards. Mix definitions, "why" questions, and quick problems. Put e
         <p>${due.length ? 'About 5 minutes. Do it now, before you start anything new.' : active.length ? `${plural(active.length, 'question')} scheduled for later. Come back when they’re due.` : 'Take a quiz and anything you miss will show up here.'}</p></div>
         <div class="warmup-actions">${due.length ? '<button type="button" class="btn btn-primary btn-lg" data-action="warmup">Start warm-up →</button>' : ''}${active.length && !due.length ? '<button type="button" class="btn btn-ghost" data-action="warmup-all">Practice them anyway</button>' : ''}</div></section>
       ${nb.profile?.patterns.length ? `<section class="card watch-card"><div class="card-head"><h3>Things to watch for</h3></div><div>${nb.profile.patterns.map((p) => `<span class="chip pattern">${mdInline(p)}</span>`).join('')}</div></section>` : ''}
-      <section class="card"><div class="card-head"><h3>🃏 Flashcards</h3><button type="button" class="btn btn-soft btn-sm" data-action="make-deck"${jobs[`deck:${nb.id}`] ? ' disabled' : ''}>${jobs[`deck:${nb.id}`] ? '<span class="spinner sm"></span> Making cards…' : '＋ New deck'}</button></div>
+      <section class="card"><div class="card-head"><h3>Flashcards</h3><button type="button" class="btn btn-soft btn-sm" data-action="make-deck"${jobs[`deck:${nb.id}`] ? ' disabled' : ''}>${jobs[`deck:${nb.id}`] ? '<span class="spinner sm"></span> Making cards…' : '＋ New deck'}</button></div>
         ${jobErrors[`deck:${nb.id}`] ? `<p class="error-text">${esc(jobErrors[`deck:${nb.id}`])}</p>` : ''}
-        ${decks.map((d) => { const k = d.cards.filter((c) => c.known).length; return `<div class="deck-row"><a class="list-row" href="#/nb/${nb.id}/cards/${d.id}"><span>🃏</span><span class="list-title">${esc(d.title)}</span><small>${k}/${d.cards.length} known · ${timeAgo(d.createdAt)}</small></a><button type="button" class="sb-icon danger" data-action="delete-deck" data-id="${d.id}" aria-label="Delete deck">×</button></div>`; }).join('') || '<p class="muted">Make a deck from your completed lessons. It’s great for spare minutes.</p>'}</section>
+        ${decks.map((d) => { const k = d.cards.filter((c) => c.known).length; return `<div class="deck-row"><a class="list-row" href="#/nb/${nb.id}/cards/${d.id}"><span class="row-ic">${ic('cards')}</span><span class="list-title">${esc(d.title)}</span><small>${k}/${d.cards.length} known · ${timeAgo(d.createdAt)}</small></a><button type="button" class="sb-icon danger" data-action="delete-deck" data-id="${d.id}" aria-label="Delete deck">×</button></div>`; }).join('') || '<p class="muted">Make a deck from your completed lessons. It’s great for spare minutes.</p>'}</section>
       ${(() => { const counts = {}; active.forEach((m) => { if (m.tag) counts[m.tag] = (counts[m.tag] || 0) + 1; }); const top = Object.entries(counts).sort((a, b) => b[1] - a[1]); return top.length ? `<section class="card"><div class="card-head"><h3>Your mistakes, by pattern</h3><span class="muted small">sorted automatically</span></div><div class="tag-bars">${top.map(([t, c]) => `<div class="tag-bar"><span>${mdInline(t)}</span><b style="--w:${Math.round(c / active.length * 100)}%"><i></i></b><em>${c}</em></div>`).join('')}</div></section>` : ''; })()}
       <section class="card"><div class="card-head"><h3>Mistake log</h3><span class="muted small">${active.length} active · ${mastered.length} mastered</span></div>
         ${(nb.mistakes || []).length ? `<ol class="mistake-list">${(nb.mistakes || []).slice(0, 40).map((m) => `<li class="mistake${m.mastered ? ' mastered' : ''}"><div class="mistake-top">${status(m)}${boxes(m)}${m.tag ? `<span class="chip pattern small-chip">${mdInline(m.tag)}</span>` : ''}<small>${esc(m.source || '')}</small></div><div class="md">${md(m.q.question)}</div>
-          <p class="small">${m.lucky ? '<span class="label">Guessed right</span>' : `<span class="label">You answered</span> ${mdInline(answerLabel(m.q, m.myAnswer))}`}</p></li>`).join('')}</ol>` : '<p class="muted">Nothing here yet.</p>'}</section></div>`;
+          <p class="small">${m.lucky ? '<span class="tag-label">Guessed right</span>' : `<span class="tag-label">You answered</span> ${mdInline(answerLabel(m.q, m.myAnswer))}`}</p></li>`).join('')}</ol>` : '<p class="muted">Nothing here yet.</p>'}</section></div>`;
   }
 
   // ---------- Class materials ----------
@@ -2198,12 +2226,12 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     const key = `material:${nb.id}`, mats = nb.materials || [];
     el.view.innerHTML = `<div class="page narrow">
       <header class="page-hero"><span class="eyebrow">Class materials</span><h1>Teach it <em>your class’s</em> way</h1><p class="lead">Upload a syllabus, class notes, slides, or a study guide (photo, PDF, or text, up to 1 MB). Your tutor turns it into study notes, adapts your learning plan to follow your class, and uses its terms, order, and emphasis in every session and quiz.</p></header>
-      <div class="upload-zone${jobs[key] ? ' working' : ''}">${jobs[key] ? `<span class="spinner"></span><div><strong>Reading ${esc(jobs[key])}…</strong><p>${stepsHtml(key, 'material')}</p></div>` : '<span class="upload-icon" aria-hidden="true">📎</span><div><strong>Add class material</strong><p>Images, PDFs, or text files.</p></div><button type="button" class="btn btn-primary" data-action="upload-material">Choose a file</button>'}</div>
+      <div class="upload-zone${jobs[key] ? ' working' : ''}">${jobs[key] ? `<span class="spinner"></span><div><strong>Reading ${esc(jobs[key])}…</strong><p>${stepsHtml(key, 'material')}</p></div>` : `<span class="upload-icon" aria-hidden="true">${ic('clip')}</span><div><strong>Add class material</strong><p>Images, PDFs, or text files.</p></div><button type="button" class="btn btn-primary" data-action="upload-material">Choose a file</button>`}</div>
       ${jobErrors[key] ? `<p class="error-text">${esc(jobErrors[key])}</p>` : ''}
       ${(() => { const m = mats[0]; if (!m || !nb.plan) return ''; if (jobs[`matadapt:${m.id}`]) return `<div class="adapt-banner working"><span class="spinner sm"></span><div><strong>Adapting your plan to “${esc(m.title)}”…</strong><p>Matching your lessons to your class’s order, terms, and topics.</p></div></div>`;
-        const ad = m.adaptation; if (!ad) return ''; return `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">🔄</span><div><strong>${ad.planChanged ? 'Your plan now follows your class' : 'Your plan already matches your class'}</strong><p>${mdInline(ad.planNote || ad.summary)}</p>${ad.planChanged ? `<a class="btn btn-soft btn-sm" href="#/nb/${nb.id}/plan">See the updated plan →</a>` : ''}</div></div>`; })()}
-      <div class="materials">${mats.map((m) => `<details class="material card"><summary><span class="mat-icon">${m.type.startsWith('image/') ? '🖼' : m.type === 'application/pdf' ? '📕' : '📄'}</span><span><strong>${esc(m.title)}</strong><small>${esc(m.name)} · ${timeAgo(m.at)}</small></span><button type="button" class="sb-icon danger" data-action="delete-material" data-id="${m.id}" aria-label="Remove material">×</button></summary>
-        ${m.covers?.length && nb.plan ? `<p class="mat-cover">📎 Covers ${plural(m.covers.length, 'objective')} in your plan</p>` : ''}${m.topics.length ? `<div class="mat-topics">${m.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}<div class="md">${md(m.summary)}</div></details>`).join('')}</div></div>`;
+        const ad = m.adaptation; if (!ad) return ''; return `<div class="adapt-banner"><span class="adapt-icon" aria-hidden="true">${ic('refresh')}</span><div><strong>${ad.planChanged ? 'Your plan now follows your class' : 'Your plan already matches your class'}</strong><p>${mdInline(ad.planNote || ad.summary)}</p>${ad.planChanged ? `<a class="btn btn-soft btn-sm" href="#/nb/${nb.id}/plan">See the updated plan →</a>` : ''}</div></div>`; })()}
+      <div class="materials">${mats.map((m) => `<details class="material card"><summary><span class="mat-icon">${m.type.startsWith('image/') ? ic('image') : ic('doc')}</span><span><strong>${esc(m.title)}</strong><small>${esc(m.name)} · ${timeAgo(m.at)}</small></span><button type="button" class="sb-icon danger" data-action="delete-material" data-id="${m.id}" aria-label="Remove material">×</button></summary>
+        ${m.covers?.length && nb.plan ? `<p class="mat-cover">${ic('clip')} Covers ${plural(m.covers.length, 'objective')} in your plan</p>` : ''}${m.topics.length ? `<div class="mat-topics">${m.topics.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>` : ''}<div class="md">${md(m.summary)}</div></details>`).join('')}</div></div>`;
   }
 
   // ---------- Progress report ----------
@@ -2533,21 +2561,6 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     document.documentElement.style.setProperty('--chat-font', FONTS[selected]);
     try { localStorage.setItem(KEYS.font, selected); } catch {}
   }
-  // Pages are laid out at a fixed design width and scaled up to fill wide windows (like zooming in),
-  // instead of stretching. The chat column and its text grow the same way.
-  const PAGE_W = 920, CHAT_W = 760;
-  // General chats keep the regular size; notebooks scale up with about 50px more breathing room each side.
-  function fitToWindow() {
-    const w = el.view.clientWidth, wide = window.innerWidth > 820, inNotebook = document.body.dataset.mode === 'notebook';
-    const side = inNotebook ? 100 : 0;
-    const pageZoom = wide ? Math.max(1, Math.min(1.5, (w - 48 - side) / PAGE_W)) : 1;
-    const chatScale = wide && inNotebook ? Math.max(1, Math.min(1.3, (w - 96 - side) / CHAT_W)) : 1;
-    document.documentElement.style.setProperty('--page-zoom', pageZoom.toFixed(3));
-    document.documentElement.style.setProperty('--chat-scale', chatScale.toFixed(3));
-  }
-  if (window.ResizeObserver) new ResizeObserver(fitToWindow).observe(el.view); else window.addEventListener('resize', fitToWindow);
-  fitToWindow();
-
   // The sidebar can be hidden on wide screens; the choice is remembered.
   const SIDEBAR_KEY = 'educator.sidebar.v1';
   function setSidebarCollapsed(on) {
@@ -2605,9 +2618,9 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
         <p class="lead">${local ? 'A profile saved on this device. Your tutor calls you ' + esc(firstName()) + '.' : `Signed in with Google${account.email ? ` as ${esc(account.email)}` : ''}.`}</p></header>
       <section class="account-card" id="prefs"><h2>Preferences</h2>
         <div class="pref-grid">
-          <label class="pref"><span><strong>💡 How your tutor explains</strong><small>Applies to every chat and lesson.</small></span>
+          <label class="pref"><span><strong>How your tutor explains</strong><small>Applies to every chat and lesson.</small></span>
             <select id="prefStyle">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${explainStyle() === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-          <label class="pref"><span><strong>Aa Chat font</strong><small>“Extra clear” is easiest to read.</small></span>
+          <label class="pref"><span><strong>Chat font</strong><small>“Extra clear” is easiest to read.</small></span>
             <select id="prefFont">${[['sans', 'Modern'], ['rounded', 'Rounded'], ['serif', 'Bookish'], ['readable', 'Extra clear']].map(([k, v]) => `<option value="${k}"${(localStorage.getItem(KEYS.font) || 'sans') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         </div></section>
       ${local ? `<section class="account-card"><h2>Change password</h2>
@@ -2628,7 +2641,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
         </form><div id="rcShow"></div></section>`
       : '<section class="account-card"><h2>Password</h2><p class="muted-copy">Your password is managed by your Google account. To change it, go to your Google Account settings.</p></section>'}
       <section class="account-card"><h2>Your data</h2>
-        <p class="muted-copy">🔒 Your chats, notebooks, and progress are saved in this browser on this device, not on our servers. Clearing your browser data or switching devices means they won’t be there, so keep a backup.</p>
+        <p class="muted-copy">Your chats, notebooks, and progress are saved in this browser on this device, not on our servers. Clearing your browser data or switching devices means they won’t be there, so keep a backup.</p>
         <div class="data-actions">
           <button type="button" class="btn btn-soft" data-action="export-data">⬇ Download a backup</button>
           <button type="button" class="btn btn-ghost" data-action="import-data">⬆ Restore from a backup</button>
@@ -2707,7 +2720,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
         <p class="auth-error" id="localError" role="alert"></p>
         <button class="btn btn-primary btn-lg" type="submit">Get started →</button>
       </form>
-      <p class="auth-note">🔒 EduCator only uses your name to talk to you. Your work is saved in this browser. <a href="../../privacy.html">Privacy &amp; terms</a></p>
+      <p class="auth-note">EduCator only uses your name to talk to you. Your work is saved in this browser. <a href="../../privacy.html">Privacy &amp; terms</a></p>
     </div>`;
     document.body.appendChild(screen);
     screen.addEventListener('click', (e) => {

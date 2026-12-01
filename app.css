@@ -360,7 +360,7 @@ body[data-mode="notebook"] .workspace{background:radial-gradient(ellipse 80% 55%
 .review-head .md p{margin:0}
 .review p{margin:10px 0 0 31px}
 .review .md.muted-md{margin:10px 0 0 31px;color:var(--muted)}
-.label{display:inline-block;margin-right:6px;padding:2px 9px;border-radius:99px;background:#f0eff6;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tag-label{display:inline-block;margin-right:6px;padding:2px 9px;border-radius:99px;background:#f0eff6;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
 
 /* Dialog + toast */
 .site-dialog{border:0;padding:0;border-radius:22px;box-shadow:0 30px 80px #1d1c2540;width:min(460px,calc(100% - 32px))}
@@ -839,7 +839,7 @@ a,button,.btn,.sb-chat,.sb-tab,.sb-notebook,.list-row,.quiz-row,.choice,.pill sp
 .short-input:focus{border-color:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 12%,transparent)}
 .quiz-card .form-actions{margin-top:12px}
 .short-answer-echo{position:relative;padding:14px 16px;border-radius:14px;background:#f8f7fc;border:1px solid #eeedf2;font:16px/1.6 var(--chat-font)}
-.short-answer-echo .label{margin-bottom:6px}
+.short-answer-echo .tag-label{margin-bottom:6px}
 .short-answer-echo .link-button{position:absolute;top:10px;right:12px}
 .link-button{border:0;background:none;color:var(--accent-ink);font-weight:700;font-size:13.5px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .grading{display:flex;align-items:center;gap:10px;margin-top:16px;padding:14px 16px;border-radius:14px;background:var(--accent-softer);color:var(--ink-2);font-weight:600;animation:fadeIn .3s ease}

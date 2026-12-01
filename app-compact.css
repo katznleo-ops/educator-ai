@@ -254,35 +254,39 @@ body.sb-collapsed .sidebar{margin-left:-249px}
   .coach-main .btn{width:100%}
 }
 
-/* ---------- Round 2 ---------- */
-/* Pages use the full width of the window */
-/* Pages keep their design width and are zoomed to fill the window (app.js sets --page-zoom). */
-.page,.page.narrow{width:920px;max-width:none;margin:0 auto;zoom:var(--page-zoom,1)}
-@media (max-width:820px){.page,.page.narrow{width:auto;margin:0 16px;zoom:1}}
-/* Home: a bigger, centered headline */
-.home .home-hero{text-align:center;margin:18px 0 22px}
-.home-hero .welcome-back{justify-content:center}
-.home .home-hero h1{font-size:clamp(34px,4.6vw,52px);letter-spacing:-1.2px;line-height:1.1;margin:8px 0 10px}
-.home-hero .lead{margin:0 auto;max-width:none}
+/* ---------- Layout and type scale (all pages except the home page) ----------
+   Pages fill the window at a fixed, readable size: no zooming, so text boxes, forms
+   and headings stay the same size everywhere. */
+.page,.page.narrow{width:auto;max-width:1240px;margin:0 auto;padding:30px 56px 56px;zoom:1}
+body[data-mode="notebook"] .page{padding-left:72px;padding-right:72px}
+@media (max-width:1100px){.page,.page.narrow,body[data-mode="notebook"] .page{padding-left:32px;padding-right:32px}}
+@media (max-width:820px){.page,.page.narrow,body[data-mode="notebook"] .page{padding:20px 16px 48px}}
+.page-hero{margin-bottom:22px}
+.page-hero .eyebrow,.nb-hero .eyebrow{font-size:11.5px;letter-spacing:.09em}
+.page-hero h1,.nb-hero h1{font-size:32px;line-height:1.2;letter-spacing:-.6px;font-weight:700;margin:6px 0 8px}
+.page-hero .lead,.nb-hero .lead{font-size:15px;line-height:1.6;max-width:760px}
+.section-head h2,.section-title{font-size:19px;font-weight:700}
+.card-head h3{font-size:15.5px;font-weight:650}
+.card{padding:18px 20px}
+@media (max-width:820px){.page-hero h1,.nb-hero h1{font-size:26px}}
+
 /* Space between a big chat box and the card under it */
 .composer-big+.card,.composer+.card{margin-top:18px}
 /* "EduCator" name next to every answer */
 .message-row.assistant .message-author{display:block;margin:5px 0 4px;font:600 12.5px var(--font);color:var(--muted)}
 .message-row.assistant .message-content{padding-top:0}
 
-/* Chat grows with the window too (app.js sets --chat-scale) */
-.messages{overflow-anchor:none;padding-left:max(20px,calc((100% - 760px * var(--chat-scale,1))/2));padding-right:max(20px,calc((100% - 760px * var(--chat-scale,1))/2))}
-.chat-compose-area{padding-left:max(20px,calc((100% - 760px * var(--chat-scale,1))/2));padding-right:max(20px,calc((100% - 760px * var(--chat-scale,1))/2))}
-.lesson-banner{padding-left:max(20px,calc((100% - 760px * var(--chat-scale,1))/2));padding-right:max(20px,calc((100% - 760px * var(--chat-scale,1))/2))}
-.message-bubble{font-size:calc(15px * var(--chat-scale,1))}
-.message-row.user .message-bubble{font-size:calc(14.5px * var(--chat-scale,1))}
-.composer textarea{font-size:calc(14.5px * var(--chat-scale,1))}
-.message-row.assistant .message-author{font-size:calc(12.5px * var(--chat-scale,1))}
-.hint-chip{font-size:calc(12px * var(--chat-scale,1))}
-
-/* Educator message sizing in notebook chats */
+/* ---------- Chat: one look for every chat (general, notebook sessions, lessons) ---------- */
+.messages{overflow-anchor:none;padding:24px max(24px,calc((100% - 800px)/2)) 16px}
+.chat-compose-area{padding:8px max(24px,calc((100% - 800px)/2)) 16px}
+.lesson-banner{padding-left:max(24px,calc((100% - 800px)/2));padding-right:max(24px,calc((100% - 800px)/2))}
+.message-bubble{font-size:15px;line-height:1.7}
+.message-row.user .message-bubble{font-size:15px}
 .message-row.assistant .message-content{max-width:min(100%,800px)}
-.message-row.assistant .message-bubble{font-size:calc(15px * var(--chat-scale,1))}
+.composer textarea,.composer-big textarea{font-size:15px;line-height:1.55}
+.composer textarea::placeholder{font-size:15px}
+.hint-chip{font-size:12.5px}
+@media (max-width:820px){.messages{padding:18px 14px 12px}.chat-compose-area{padding:6px 12px 12px}.lesson-banner{padding-left:14px;padding-right:14px}}
 
 /* ---------- Classic home page ----------
    The home screen keeps its original look (restored from app.css), at normal size (no zoom),
@@ -368,3 +372,83 @@ body.sb-collapsed .sidebar{margin-left:-249px}
 /* Home headline: a little more air between letters and lines */
 .page.home .page-hero h1{letter-spacing:-.6px;line-height:1.14;word-spacing:.04em}
 .page.home .lead{letter-spacing:.1px}
+
+/* ---------- Professional polish (Dec 2026 audit) ---------- */
+/* Line icons */
+.ic{width:1em;height:1em;flex:none;vertical-align:-.14em}
+
+/* Sidebar: tabs and the extra links share one style */
+.sb-tab span,.sb-settings span{display:grid;place-items:center;width:18px;font-size:16px;color:var(--muted);font-weight:400}
+.sb-tab.active span,.sb-settings.active span{color:var(--accent)}
+.sb-tab:hover span{transform:none}
+.sb-extra{margin-top:8px;padding-top:8px;border-top:1px solid #ececf1}
+.sb-settings{display:flex;align-items:center;gap:9px;margin:1px 0;padding:6px 10px;border-radius:999px;color:#5d5c66;font-size:13px;font-weight:500}
+.sb-settings:hover{background:color-mix(in srgb,var(--accent) 7%,#f4f3f8);color:var(--ink)}
+.sb-settings.active{background:color-mix(in srgb,var(--accent) 12%,#f4f3f8);color:var(--accent-ink);font-weight:600}
+.sb-count{margin-left:auto;font-size:10.5px;padding:0 6px;border-radius:99px;background:#e9e8f0;color:var(--muted)}
+.sb-heading{margin-top:14px}
+
+/* Stat cards: label on top, value below, all aligned the same way */
+.stat-grid{grid-template-columns:repeat(4,1fr);gap:10px}
+.stat{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:6px;padding:14px 16px;min-height:96px}
+.stat>span{flex-basis:auto;font-size:12px;font-weight:600;color:var(--muted)}
+.stat strong{font-size:22px;line-height:1.15;font-weight:700}
+.stat strong small{font-size:13px;font-weight:600}
+.stat strong.stat-text{font-size:16px;margin-top:2px}
+.stat em{font-size:12px;color:var(--muted)}
+.stat .progress{flex-basis:auto;height:4px;margin-top:auto}
+.stat .spark{margin-top:auto}
+@media (max-width:820px){.stat-grid{grid-template-columns:1fr 1fr}.stat{min-height:84px}}
+
+/* Overview: shortcut cards smaller, side-by-side cards aligned at the top */
+.action-grid,.action-grid.four{gap:10px;margin-bottom:16px}
+.action-card{padding:14px 16px;border-radius:12px;gap:2px}
+.action-card span,.action-card.tint-mint>span{width:30px;height:30px;margin-bottom:8px;border-radius:9px;font-size:16px;font-weight:400}
+.action-card strong{font-size:14.5px;font-weight:650;letter-spacing:-.1px}
+.action-card small{font-size:12.5px;line-height:1.45}
+.action-card:hover{transform:none;box-shadow:0 2px 8px #1d1c2510}
+.two-col{align-items:start;gap:12px}
+.two-col>.card{margin-top:0!important}
+.list-row{gap:10px;padding:8px 2px;font-size:14px}
+.list-row small{font-size:12.5px;color:var(--muted)}
+.row-ic{display:grid;place-items:center;color:var(--muted);font-size:16px}
+.score-dot{min-width:46px;padding:2px 8px;text-align:center;font-size:12px;font-weight:700;border-radius:999px}
+
+/* Links that act as buttons: no underline, consistent color */
+.link-button{text-decoration:none;color:var(--muted);font-weight:600;font-size:12.5px}
+.link-button:hover{color:var(--ink);text-decoration:underline}
+.card-head a{font-size:12.5px;font-weight:600;text-decoration:none}
+
+/* Icons inside coach, tips, tools, upload, adapt banners, streak */
+.coach-icon .ic,.tip-icon .ic,.tool>span .ic,.upload-icon .ic,.adapt-icon .ic,.brief-icon .ic,.mat-icon .ic{width:18px;height:18px}
+.coach-icon,.tip-icon{color:var(--accent)}
+.tool>span{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#fff;color:var(--accent);border:1px solid #efecf8}
+.upload-icon{display:grid;place-items:center;color:var(--accent);font-size:22px}
+.upload-icon .ic{width:24px;height:24px}
+.adapt-icon,.mat-icon{display:grid;place-items:center;color:var(--accent)}
+.streak-flame{display:grid;place-items:center;color:#ef7d22}
+.streak-flame .ic{width:20px;height:20px}
+.streak-flame.lit .ic{fill:#fbd38d}
+.quiz-lock .ic,.class-tag .ic,.mat-cover .ic,.mic-label .ic{width:13px;height:13px;vertical-align:-.15em}
+
+/* Diagrams: the diagram library uses a "label" class; keep our badge style out of it */
+.diagram foreignObject div,.diagram .nodeLabel{font-family:'DM Sans',system-ui,sans-serif;font-size:15px;line-height:1.5;white-space:nowrap}
+
+/* Review: the "You answered" tag is a quiet label, not a shouting badge */
+.tag-label{font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:none;padding:2px 8px}
+
+/* Quiz results: the tutor's take fills the result card */
+.result-card .assessment,.assessment{max-width:none;margin:16px 0 0}
+.result-card{padding:24px 28px}
+
+/* Progress report: a small logo instead of a big "E" tile */
+.rep-head .brand-mark{width:26px;height:26px;font-size:13px;border-radius:8px}
+.rep-head h2{font-size:24px;font-weight:700;letter-spacing:-.4px}
+
+/* Forms inside notebook pages: normal-size inputs */
+.field input:not([type=radio]):not([type=checkbox]),.field textarea,.field select{font-size:14px;padding:9px 12px}
+.icon-picker span,.color-picker span{transform:scale(.88)}
+
+/* Chat box: on phones, keep Attach and Speak together on the left */
+@media (max-width:820px){.composer-tools{justify-content:flex-start}.composer-tools .send-button{margin-left:auto}}
+.page.home .streak-flame.lit,.streak-flame.lit{filter:none;opacity:1}
