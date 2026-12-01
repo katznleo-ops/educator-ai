@@ -479,6 +479,7 @@
     let deck = null;
     if (route.view === 'cards') { deck = (nb.decks || []).find((d) => d.id === route.deckId); if (!deck) return go(`#/nb/${nb.id}/review`, { replace: true }); }
     document.body.dataset.mode = nb ? 'notebook' : 'general';
+    document.body.classList.toggle('in-chat', route.view === 'chat');
     document.body.style.setProperty('--accent', nb ? colorHex(nb.color) : COLORS[0].hex);
     renderSidebar(nb, chat);
     const views = {
