@@ -458,49 +458,15 @@ body[data-mode="notebook"] .page{padding-left:72px;padding-right:72px}
 
 /* ---------- Background: white at the top fading into the theme color ----------
    Notebooks fade into their own color; the main area fades into purple (body --accent). */
-.workspace,body[data-mode="notebook"] .workspace{background:linear-gradient(180deg,#fff 0%,#fff 14%,color-mix(in srgb,var(--accent) 7%,#fff) 55%,color-mix(in srgb,var(--accent) 17%,#fff) 100%)}
+.workspace,body[data-mode="notebook"] .workspace{background:linear-gradient(180deg,#fff 0%,color-mix(in srgb,var(--accent) 8%,#fff) 30%,color-mix(in srgb,var(--accent) 17%,#fff) 65%,color-mix(in srgb,var(--accent) 28%,#fff) 100%)}
 .view,.messages,.page,.page.home{background:transparent}
 .chat-compose-area{background:transparent}
 .topbar{background:#ffffffe6}
 
-/* ---------- Notebook pages: roomier layout (more scrolling), same text size and side margins ---------- */
-body[data-mode="notebook"] .page{padding-top:40px;padding-bottom:80px}
-body[data-mode="notebook"] .page-hero,body[data-mode="notebook"] .nb-hero{margin-bottom:32px}
-body[data-mode="notebook"] .card{padding:26px 28px;margin-bottom:22px}
-body[data-mode="notebook"] .card-head{margin-bottom:16px}
-body[data-mode="notebook"] .stat-grid{gap:16px;margin-bottom:24px}
-body[data-mode="notebook"] .stat{padding:20px 22px;min-height:124px;gap:10px}
-body[data-mode="notebook"] .coach-card{margin-bottom:24px}
-body[data-mode="notebook"] .coach-main{padding:24px 26px;gap:18px}
-body[data-mode="notebook"] .coach-icon{width:40px;height:40px;flex-basis:40px}
-body[data-mode="notebook"] .coach-more{padding:8px 26px 18px}
-body[data-mode="notebook"] .next-step,body[data-mode="notebook"] .coach-alt{padding:12px 0}
-body[data-mode="notebook"] .streak-card{padding:16px 22px;margin-bottom:24px}
-body[data-mode="notebook"] .action-grid,body[data-mode="notebook"] .action-grid.four{gap:16px;margin-bottom:24px}
-body[data-mode="notebook"] .action-card{padding:22px 22px;min-height:140px}
-body[data-mode="notebook"] .action-card span{width:38px;height:38px;margin-bottom:14px}
-body[data-mode="notebook"] .two-col{gap:20px}
-body[data-mode="notebook"] .list-row{padding:13px 4px}
-body[data-mode="notebook"] .tools-grid{gap:14px}
-body[data-mode="notebook"] .tool{padding:14px 16px}
-body[data-mode="notebook"] .timeline-row{padding:10px 0}
-body[data-mode="notebook"] .lesson-list{gap:18px}
-body[data-mode="notebook"] .lesson{padding:22px 24px;gap:18px}
-body[data-mode="notebook"] .lesson-actions{margin-top:14px}
-body[data-mode="notebook"] .lesson-map{margin-top:18px}
-body[data-mode="notebook"] .quiz-list{gap:12px}
-body[data-mode="notebook"] .quiz-row{padding:10px 14px 10px 10px}
-body[data-mode="notebook"] .quiz-card,body[data-mode="notebook"] .result-card{padding:34px 36px}
-body[data-mode="notebook"] .choice{padding:14px 16px}
-body[data-mode="notebook"] .choices{gap:12px}
-body[data-mode="notebook"] .material{margin-bottom:16px}
-body[data-mode="notebook"] .upload-zone{padding:30px 28px}
-body[data-mode="notebook"] .adapt-banner{padding:16px 18px;margin-bottom:22px}
-body[data-mode="notebook"] .rep-grid{gap:16px}
-body[data-mode="notebook"] .rep-stats{gap:14px;margin:22px 0}
-body[data-mode="notebook"] .composer-big{padding:16px 18px 12px}
-body[data-mode="notebook"] .btn{min-height:36px;padding:8px 16px}
-body[data-mode="notebook"] .btn-lg{min-height:42px;padding:10px 20px}
-body[data-mode="notebook"] .btn-sm{min-height:32px}
-@media (max-width:820px){body[data-mode="notebook"] .card{padding:20px}body[data-mode="notebook"] .stat{min-height:100px;padding:16px}body[data-mode="notebook"] .action-card{min-height:0}}
+/* ---------- Every page: a narrower centered column (wider side margins), same text size ---------- */
+.page,.page.narrow,body[data-mode="notebook"] .page{max-width:none;width:min(940px,calc(100% - 96px));margin:0 auto;padding:30px 0 56px}
+@media (max-width:1100px){.page,.page.narrow,body[data-mode="notebook"] .page{width:calc(100% - 64px)}}
+@media (max-width:820px){.page,.page.narrow,body[data-mode="notebook"] .page{width:calc(100% - 32px);padding:20px 0 48px}}
 @media print{.workspace,body[data-mode="notebook"] .workspace{background:#fff}}
+.page.home{width:min(940px,calc(100% - 96px))}
+@media (max-width:820px){.page.home{width:calc(100% - 32px)}}
