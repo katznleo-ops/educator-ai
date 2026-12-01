@@ -319,8 +319,43 @@
 
   // Mistake log with spaced review: missed (or guessed) questions come back after 1, 3, 7, then 14 days.
   const qKey = (q) => String(q.question || '').replace(/\s+/g, ' ').trim().slice(0, 160).toLowerCase();
-  const dueMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && m.dueAt <= Date.now());
-  const activeMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered);
+  // What has actually been TAUGHT in this notebook: finished lessons, plus a lesson in progress once real
+  // teaching has happened (an objective at least partly shown, or a few exchanges without the Decisions API).
+  function taughtLessonIds(nb) {
+    const ids = new Set();
+    (nb.plan?.lessons || []).forEach((l) => {
+      if (l.done) { ids.add(l.id); return; }
+      const st = lessonState(nb, l);
+      if (st.session && ((st.objs && st.objs.some((o) => o.score >= OBJ_PARTLY)) || (!st.objs && st.n >= 3))) ids.add(l.id);
+    });
+    return ids;
+  }
+  // Best-matching plan lesson for a question, by shared meaningful words (fallback when the Decisions API is off).
+  function guessLesson(nb, text) {
+    const W = words(text); let best = null, bestN = 1;
+    (nb.plan?.lessons || []).forEach((l) => { const L = words(`${l.title} ${l.summary} ${l.objectives.join(' ')}`); let n = 0; W.forEach((w) => { if (L.has(w)) n++; }); if (n > bestN) { bestN = n; best = l.id; } });
+    return best;
+  }
+  const mistakeKind = (nb, m) => m.kind || nb.quizzes.find((q) => q.title === m.source)?.kind || 'quiz';
+  // A missed question only comes back for review once the material behind it has been taught.
+  // Diagnostic and final-check misses wait for their lesson; other quiz misses were taught already.
+  function isTaught(nb, m) {
+    const lesson = teachingLesson(nb, m);
+    if (lesson) return lesson.done || (mistakeKind(nb, m) !== 'diagnostic' && mistakeKind(nb, m) !== 'final' && taughtLessonIds(nb).has(lesson.id));
+    const kind = mistakeKind(nb, m);
+    return kind !== 'diagnostic' && kind !== 'final';
+  }
+  // The plan lesson that teaches a mistake's idea (linked by the Decisions API or by word overlap).
+  function teachingLesson(nb, m) {
+    const ls = nb.plan?.lessons || []; if (!ls.length) return null;
+    const kind = mistakeKind(nb, m);
+    return ls.find((l) => l.id === m.lessonId) || (kind === 'diagnostic' || kind === 'final' ? ls.find((l) => l.id === guessLesson(nb, m.q.question)) : null) || null;
+  }
+  // Due date: its spaced-review date, but never sooner than a day after the lesson that teaches it was finished.
+  const dueAtOf = (nb, m) => { const l = teachingLesson(nb, m); return Math.max(m.dueAt, l?.done && l.doneAt && (mistakeKind(nb, m) === 'diagnostic' || mistakeKind(nb, m) === 'final') ? l.doneAt + DAY : 0); };
+  const dueMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && isTaught(nb, m) && dueAtOf(nb, m) <= Date.now());
+  const activeMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && isTaught(nb, m));
+  const waitingMistakes = (nb) => (nb.mistakes || []).filter((m) => !m.mastered && !isTaught(nb, m));
   function advanceMistake(m) { m.box += 1; if (m.box >= REVIEW_INTERVALS.length) { m.mastered = true; m.masteredAt = Date.now(); } else m.dueAt = Date.now() + REVIEW_INTERVALS[m.box] * DAY; }
   function recordMistakes(nb, quiz, attempt) {
     nb.mistakes ||= [];
@@ -330,7 +365,7 @@
       if (!ok || conf === 'guess') {
         const fields = { myAnswer: mine, confidence: conf || '', lucky: ok, at: Date.now(), box: 0, dueAt: Date.now() + DAY, mastered: false };
         if (existing) Object.assign(existing, fields);
-        else nb.mistakes.unshift({ id: uid(), key, q: { type: q.type || 'mc', question: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation, rubric: q.rubric, modelAnswer: q.modelAnswer }, source: quiz.title, lessonId: quiz.lessonId || '', ...fields });
+        else nb.mistakes.unshift({ id: uid(), key, q: { type: q.type || 'mc', question: q.question, choices: q.choices, answer: q.answer, explanation: q.explanation, rubric: q.rubric, modelAnswer: q.modelAnswer }, source: quiz.title, kind: quiz.kind || 'quiz', lessonId: quiz.lessonId || (nb.plan && quiz.kind !== 'review' ? guessLesson(nb, q.question) || '' : ''), ...fields });
       } else if (existing && !existing.mastered) advanceMistake(existing);
     });
     nb.mistakes = nb.mistakes.slice(0, 80);
@@ -983,10 +1018,12 @@
     lines.push(`Study pace: ${PACES[nb.pace] || nb.pace}.`);
     if (nb.deadline) lines.push(`Target date: ${nb.deadline}.`);
     if (nb.plan) {
-      lines.push(`Learning plan "${nb.plan.title}":`);
-      nb.plan.lessons.forEach((l, i) => lines.push(`${i + 1}. ${l.title}${l.done ? ' — completed' : ''}`));
+      const taught = taughtLessonIds(nb);
+      lines.push(`Learning plan "${nb.plan.title}" (status of each lesson):`);
+      nb.plan.lessons.forEach((l, i) => lines.push(`${i + 1}. ${l.title} — ${l.done ? 'completed' : taught.has(l.id) ? 'in progress' : 'NOT TAUGHT YET'}`));
       const next = nb.plan.lessons.find((l) => !l.done);
       if (next) lines.push(`Next lesson to study: ${next.title}.`);
+      lines.push('What has been covered: only completed and in-progress lessons (and anything taught in their sessions). Never assume they know material from lessons marked NOT TAUGHT YET, never quiz them on it as if it were review, and never call it "what we covered". Wrong diagnostic answers on those topics are gaps to teach, not things they forgot.');
     }
     const dg = diagnosticSummary(nb);
     if (nb.profile) lines.push(`What you know about this learner (updated after every quiz and lesson):\n${profileText(nb.profile)}\nAdapt your teaching to this: target their gaps, watch for their mistake patterns and name them when they show up, build on their strengths, and move quickly through what they have mastered.`);
@@ -1256,6 +1293,9 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
       const oldByTitle = new Map((nb.plan?.lessons || []).map((l) => [l.title.toLowerCase(), l]));
       plan.lessons = plan.lessons.map((l) => { const o = oldByTitle.get(l.title.toLowerCase()); return o ? { ...l, id: o.id, done: o.done, doneAt: o.doneAt, recap: o.recap, objectives: lessonSession(nb, o.id) && !o.done ? o.objectives : l.objectives } : l; });
       nb.plan = plan; nb.updatedAt = Date.now(); save(); track('plan_ready', { lessons: plan.lessons.length });
+      // Link earlier misses (e.g. from the diagnostic) to the lessons that will teach them.
+      (nb.mistakes || []).forEach((m) => { m.lessonFixed = false; if (!m.lessonId || !plan.lessons.some((l) => l.id === m.lessonId)) m.lessonId = guessLesson(nb, m.q.question) || ''; });
+      tagMistakes(nb);
       toast(`Your ${nb.name} learning plan is ready.`);
       if ((nb.materials || []).length) coverMaterials(nb);
     } catch (e) { jobErrors[key] = e.message; toast(e.message); }
@@ -1269,7 +1309,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
     if (lesson) return lesson.objectives.map((o) => o);
     if (kind === 'final') return (nb.plan?.lessons || []).map((l) => `${l.title} (${l.objectives.join('; ')})`).slice(0, count);
     if (kind === 'quiz') {
-      const ls = nb.plan?.lessons || [], current = ls.find((l) => !l.done && lessonSession(nb, l.id));
+      const ls = nb.plan?.lessons || [], taught = taughtLessonIds(nb), current = ls.find((l) => !l.done && taught.has(l.id));
       const done = ls.filter((l) => l.done).slice(current ? -(count - 1) : -count);
       return [...done, ...(current ? [current] : [])].map((l) => `${l.title} (${l.objectives.join('; ')})`);
     }
@@ -1318,7 +1358,7 @@ Use 6 to 10 lessons, ordered from foundations to mastery.${d ? `
       ? `a diagnostic quiz for "${nb.name}" at the ${gradeLabel(nb) || 'appropriate'} level that ranges from easy to hard, so we can find my real starting point${nb.struggles ? `. Include several questions on what I say I struggle with: ${nb.struggles}` : ''}`
       : kind === 'final' ? `a final check for my notebook "${nb.name}" covering my whole learning plan (${(nb.plan?.lessons || []).map((l) => l.title).join('; ')}). Range from easy to hard like a diagnostic, so we can measure how far I've come since my first diagnostic`
       : lesson ? `a quiz on the lesson "${lesson.title}" (${lesson.summary} Objectives: ${lesson.objectives.join('; ')})`
-      : `a review quiz covering my notebook "${nb.name}"${nb.plan ? ', focusing on completed lessons and the next lesson' : ''}`;
+      : `a review quiz on what I have ACTUALLY studied in my notebook "${nb.name}"${nb.plan ? ` (completed lessons, the lesson in progress, and my recent sessions). Do not ask about lessons I have not started: ${nb.plan.lessons.filter((l) => !l.done && !taughtLessonIds(nb).has(l.id)).map((l) => l.title).join('; ') || 'none'}` : ''}`;
     return `Create ${scope}.
 Number of questions: ${count}. Difficulty: ${DIFFICULTIES[difficulty] || 'Just right'} for my level.
 Return JSON with exactly this shape:
@@ -1903,15 +1943,27 @@ ${askedForPrompt([...existing, ...asked], 7000).map((x) => `- ${x}`).join('\n')}
   }
 
   // Sort every logged mistake into the learner's patterns and gaps (up to 120 questions in one call).
+  // For every open mistake: which pattern/gap explains it, and which plan lesson teaches it (so review only
+  // brings it back once that lesson has been taught). One Decisions call.
   async function tagMistakes(nb) {
     if (!decisionsOn) return;
     const labels = [...(nb.profile?.patterns || []), ...(nb.profile?.gaps || [])].slice(0, 12), ms = (nb.mistakes || []).filter((m) => !m.mastered).slice(0, 120);
-    if (!labels.length || !ms.length) return;
+    const lessons = nb.plan?.lessons || [];
+    if (!ms.length || (!labels.length && !lessons.length)) return;
     const criteria = Object.fromEntries(labels.map((l, i) => [`t${String(i).padStart(2, '0')}`, l])); criteria.other = 'None of the listed patterns or gaps fits this mistake.';
+    const lessonCrit = Object.fromEntries(lessons.map((l, i) => [`l${String(i).padStart(2, '0')}`, `Lesson ${i + 1}: ${l.title}. ${l.objectives.join('; ')}`])); lessonCrit.none = 'No lesson in the plan teaches this.';
     const text = ms.map((m, i) => `Mistake ${i + 1}: question: ${oneLine(m.q.question, 300)} | student answered: ${oneLine(answerLabel(m.q, m.myAnswer), 300)} | correct: ${oneLine(correctLabel(m.q), 200)}`).join('\n');
+    const q = {};
+    ms.forEach((m, i) => {
+      if (labels.length) q[`m${i}`] = { type: 'choice', instructions: `Which pattern or gap best explains Mistake ${i + 1}?`, criteria };
+      if (lessons.length && !m.lessonFixed) q[`w${i}`] = { type: 'choice', instructions: `Which lesson in the plan teaches the idea needed to answer Mistake ${i + 1}'s question?`, criteria: lessonCrit };
+    });
     try {
-      const a = await decide([{ type: 'text', text }], Object.fromEntries(ms.map((m, i) => [`m${i}`, { type: 'choice', instructions: `Which pattern or gap best explains Mistake ${i + 1}?`, criteria }])));
-      ms.forEach((m, i) => { const c = a[`m${i}`]; m.tag = c && c.choice !== 'other' && c.confidence >= 0.4 ? criteria[c.choice] : ''; });
+      const a = await decide([{ type: 'text', text }], q);
+      ms.forEach((m, i) => {
+        const c = a[`m${i}`]; if (c) m.tag = c.choice !== 'other' && c.confidence >= 0.4 ? criteria[c.choice] : '';
+        const w = a[`w${i}`]; if (w && w.confidence >= 0.4) { m.lessonId = w.choice === 'none' ? '' : lessons[Number(w.choice.slice(1))]?.id || m.lessonId; m.lessonFixed = true; }
+      });
       save(); refreshIf(nb.id);
     } catch {}
   }
@@ -2237,7 +2289,8 @@ Make 10 to 14 cards. Mix definitions, "why" questions, and quick problems. Put e
   // ---------- Review tab: warm-ups, mistake log, flashcards ----------
   function viewReview(nb) {
     const due = dueMistakes(nb), active = activeMistakes(nb), mastered = (nb.mistakes || []).filter((m) => m.mastered), decks = nb.decks || [];
-    const status = (m) => m.mastered ? '<span class="m-status mastered">✓ Mastered</span>' : m.dueAt <= Date.now() ? '<span class="m-status due">Due now</span>' : `<span class="m-status later">Next review ${new Date(m.dueAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>`;
+    const waitLabel = (m) => { const l = teachingLesson(nb, m); return l ? `Reviews after Lesson ${nb.plan.lessons.indexOf(l) + 1}` : 'Reviews once it’s taught'; };
+    const status = (m) => m.mastered ? '<span class="m-status mastered">✓ Mastered</span>' : !isTaught(nb, m) ? `<span class="m-status later">${waitLabel(m)}</span>` : dueAtOf(nb, m) <= Date.now() ? '<span class="m-status due">Due now</span>' : `<span class="m-status later">Next review ${new Date(dueAtOf(nb, m)).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>`;
     const boxes = (m) => `<span class="m-boxes" title="Review streak">${REVIEW_INTERVALS.map((_, i) => `<i class="${i < m.box || m.mastered ? 'on' : ''}"></i>`).join('')}</span>`;
     el.view.innerHTML = `<div class="page narrow">
       <header class="page-hero"><span class="eyebrow">Review</span><h1>Make it <em>stick</em></h1><p class="lead">Everything you miss comes back for review after 1, 3, 7, and 14 days. Get it right each time and it’s mastered.</p></header>
@@ -2249,7 +2302,7 @@ Make 10 to 14 cards. Mix definitions, "why" questions, and quick problems. Put e
         ${jobErrors[`deck:${nb.id}`] ? `<p class="error-text">${esc(jobErrors[`deck:${nb.id}`])}</p>` : ''}
         ${decks.map((d) => { const k = d.cards.filter((c) => c.known).length; return `<div class="deck-row"><a class="list-row" href="#/nb/${nb.id}/cards/${d.id}"><span class="row-ic">${ic('cards')}</span><span class="list-title">${esc(d.title)}</span><small>${k}/${d.cards.length} known · ${timeAgo(d.createdAt)}</small></a><button type="button" class="sb-icon danger" data-action="delete-deck" data-id="${d.id}" aria-label="Delete deck">×</button></div>`; }).join('') || '<p class="muted">Make a deck from your completed lessons. It’s great for spare minutes.</p>'}</section>
       ${(() => { const counts = {}; active.forEach((m) => { if (m.tag) counts[m.tag] = (counts[m.tag] || 0) + 1; }); const top = Object.entries(counts).sort((a, b) => b[1] - a[1]); return top.length ? `<section class="card"><div class="card-head"><h3>Your mistakes, by pattern</h3><span class="muted small">sorted automatically</span></div><div class="tag-bars">${top.map(([t, c]) => `<div class="tag-bar"><span>${mdInline(t)}</span><b style="--w:${Math.round(c / active.length * 100)}%"><i></i></b><em>${c}</em></div>`).join('')}</div></section>` : ''; })()}
-      <section class="card"><div class="card-head"><h3>Mistake log</h3><span class="muted small">${active.length} active · ${mastered.length} mastered</span></div>
+      <section class="card"><div class="card-head"><h3>Mistake log</h3><span class="muted small">${active.length} active${waitingMistakes(nb).length ? ` · ${waitingMistakes(nb).length} waiting for a lesson` : ''} · ${mastered.length} mastered</span></div>
         ${(nb.mistakes || []).length ? `<ol class="mistake-list">${(nb.mistakes || []).slice(0, 40).map((m) => `<li class="mistake${m.mastered ? ' mastered' : ''}"><div class="mistake-top">${status(m)}${boxes(m)}${m.tag ? `<span class="chip pattern small-chip">${mdInline(m.tag)}</span>` : ''}<small>${esc(m.source || '')}</small></div><div class="md">${md(m.q.question)}</div>
           <p class="small">${m.lucky ? '<span class="tag-label">Guessed right</span>' : `<span class="tag-label">You answered</span> ${mdInline(answerLabel(m.q, m.myAnswer))}`}</p></li>`).join('')}</ol>` : '<p class="muted">Nothing here yet.</p>'}</section></div>`;
   }
