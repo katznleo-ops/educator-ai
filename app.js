@@ -348,8 +348,10 @@
     const q = diagnosticOf(nb); const a = q?.attempts[q.attempts.length - 1];
     return a ? { quiz: q, attempt: a, missed: q.questions.filter((x, i) => !isRight(x, a.answers[i])), assessment: a.assessment || null } : null;
   }
-  const nbChats = (nb) => chats.filter((c) => c.notebookId === nb.id);
-  const generalChats = () => chats.filter((c) => !c.notebookId);
+  // Most recent activity first, everywhere chats are listed.
+  const byRecent = (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0);
+  const nbChats = (nb) => chats.filter((c) => c.notebookId === nb.id).sort(byRecent);
+  const generalChats = () => chats.filter((c) => !c.notebookId).sort(byRecent);
   function nbProgress(nb) {
     const lessons = nb.plan?.lessons || [];
     const done = lessons.filter((l) => l.done).length;
