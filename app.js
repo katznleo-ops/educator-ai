@@ -1599,6 +1599,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
     return `<div class="assessment">
       <div class="assess-head"><span class="assess-avatar" aria-hidden="true">E</span><div><span class="eyebrow">Your tutor's take</span><strong>${mdInline(as.headline)}</strong></div></div>
       ${as.selfReport && quiz.kind === 'diagnostic' ? `<span class="assess-badge ${as.selfReport}">${SELF_REPORT[as.selfReport]}</span>` : ''}
+      <div class="assess-body">
       <div class="md assess-summary">${md(as.summary)}</div>
       <div class="assess-grid">${list('Already strong', as.strengths, 'good')}${list('Let’s work on', as.gaps, 'gap')}</div>
       ${list('Patterns I noticed', as.patterns, 'pattern')}
@@ -1607,6 +1608,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
       ${as.startingPoint ? `<p class="assess-start"><strong>Where we’ll start:</strong> ${mdInline(as.startingPoint)}</p>` : ''}
       ${as.planNote ? `<div class="assess-plan${as.planChanged ? ' changed' : ''}"><strong>${as.planChanged ? 'I adapted your plan' : 'Your plan still fits'}</strong>${/^your plan still fits\.?$/i.test(String(as.planNote).trim()) ? '' : `<p>${mdInline(as.planNote)}</p>`}
         ${as.planChanges?.length ? `<ul>${as.planChanges.map((c) => `<li>${mdInline(c)}</li>`).join('')}</ul>` : ''}${as.planChanged ? `<a class="btn btn-soft btn-sm" href="#/nb/${nb.id}/plan">See your updated plan →</a>` : ''}</div>` : ''}
+      </div>
     </div>`;
   }
   function profileCard(nb) {
