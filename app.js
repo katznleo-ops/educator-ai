@@ -434,7 +434,7 @@
     if (!p.length) return { view: 'home' };
     if (p[0] === 'chat' && p[1]) return { view: 'chat', chatId: p[1] };
     if (p[0] === 'notebooks' && p[1] === 'new') return { view: 'new-notebook' };
-    if (p[0] === 'account') return { view: 'account' };
+    if (p[0] === 'account') return { view: 'account', tab: ['profile', 'preferences', 'usage', 'billing'].includes(p[1]) ? p[1] : 'profile' };
     if (p[0] === 'nb' && p[1]) {
       const base = { nbId: p[1] };
       if (p[2] === 'chat' && p[3]) return { ...base, view: 'chat', chatId: p[3] };
@@ -539,7 +539,7 @@
       if (quiz) parts.push(`<a href="#/nb/${nb.id}/quizzes">Quizzes</a>`, `<span>${esc(quiz.title)}</span>`);
     } else if (chat) parts.push(`<span>${esc(chat.title)}</span>`);
     else if (route.view === 'new-notebook') parts.push('<span>New notebook</span>');
-    else if (route.view === 'account') parts.push('<span>Account &amp; preferences</span>');
+    else if (route.view === 'account') parts.push(`<span>Settings</span><i>/</i><span>${{ profile: 'Account', preferences: 'Preferences', usage: 'Usage &amp; progress', billing: 'Billing' }[route.tab] || 'Account'}</span>`);
     else parts.push('<span>Home</span>');
     el.crumbs.innerHTML = parts.join('<i>/</i>');
   }
@@ -2141,7 +2141,7 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
       ['hints', ic('bulb'), 'Hint buttons', 'Under every tutor reply: a nudge, a bigger hint, or a similar example.', ''],
       ['listen', ic('speaker'), 'Listen', 'Have any answer read aloud, with math spoken in words.', ''],
       ['voice', ic('mic'), 'Speak', 'Ask your question out loud instead of typing.', ''],
-      ['style', ic('style'), 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', '#/account'],
+      ['style', ic('style'), 'Explanation style', 'Step by step, visual, real-world examples, or short and direct.', '#/account/preferences'],
       ['report', ic('doc'), 'Progress report', 'A one-page summary to share with a parent or teacher.', `#/nb/${nb.id}/report`]
     ].filter(([id]) => !f[id]).slice(0, 3);
     if (!tools.length) return '';
@@ -2464,6 +2464,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     },
     'toggle-sidebar': () => setSidebarCollapsed(!document.body.classList.contains('sb-collapsed')),
     'export-data': () => exportData(),
+    'pro-interest': (t) => { try { localStorage.setItem('educator.proInterest.v1', String(Date.now())); } catch {} track('pro_interest'); t.textContent = 'Interest noted, thanks!'; t.disabled = true; toast('Thanks! We’ve noted your interest in Pro.'); },
     'import-data': () => $('#importFile')?.click(),
     'delete-data': () => deleteData(),
     'sign-out': () => showDialog({ title: 'Sign out?', label: 'Your chats and notebooks stay saved on this device for when you come back.', confirm: true, saveText: 'Sign out', onSave: signOut }),
@@ -2721,20 +2722,56 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
       } });
   }
 
+  // Settings → Usage & progress: today's chat allowance, the last 14 days, and progress in every notebook.
+  function usagePanel() {
+    const used = chatsToday(), left = chatsLeft(), act = activity();
+    const days = Array.from({ length: 14 }, (_, i) => { const t = Date.now() - (13 - i) * DAY; return { key: dayKey(t), label: new Date(t).toLocaleDateString(undefined, { weekday: 'narrow' }), n: act[dayKey(t)] || 0 }; });
+    const peak = Math.max(1, ...days.map((d) => d.n)), studied = days.filter((d) => d.n).length;
+    const all = notebooks.map((n) => ({ n, p: nbProgress(n), q: quizStats(n) }));
+    const lessonsDone = all.reduce((s, x) => s + x.p.done, 0), quizzes = all.reduce((s, x) => s + x.q.attempts.length, 0);
+    const mastered = notebooks.reduce((s, n) => s + (n.mistakes || []).filter((m) => m.mastered).length, 0);
+    const avgs = all.filter((x) => x.q.avg !== null), avg = avgs.length ? Math.round(avgs.reduce((s, x) => s + x.q.avg, 0) / avgs.length) : null;
+    return `<section class="account-card" data-panel="usage"><div class="card-head"><h2>Today</h2><span class="muted small">Resets at midnight</span></div>
+        <div class="usage-meter"><div><strong>${used}</strong><span>of ${CHAT_DAILY_LIMIT} chat messages used</span></div><div class="progress${left <= 10 ? ' low' : ''}"><i style="width:${Math.min(100, Math.round(used / CHAT_DAILY_LIMIT * 100))}%"></i></div>
+        <small>${left ? `${plural(left, 'message')} left today.` : 'You’ve used today’s chat messages.'} Notebooks, plans, quizzes, and review don’t count toward this.</small></div></section>
+      <section class="account-card" data-panel="usage"><div class="card-head"><h2>Last 14 days</h2><span class="muted small">${plural(studied, 'day')} studied</span></div>
+        <div class="activity-chart" role="img" aria-label="Messages per day over the last 14 days">${days.map((d) => `<div class="ac-col" title="${d.key}: ${plural(d.n, 'message')}"><span class="ac-bar${d.n ? '' : ' zero'}" style="height:${d.n ? Math.max(8, Math.round(d.n / peak * 100)) : 4}%"></span><small>${d.label}</small></div>`).join('')}</div></section>
+      <section class="account-card" data-panel="usage"><h2>Progress</h2>
+        <div class="usage-stats"><div><strong>${notebooks.length}</strong><small>notebooks</small></div><div><strong>${lessonsDone}</strong><small>lessons completed</small></div><div><strong>${quizzes}</strong><small>quizzes taken</small></div><div><strong>${avg === null ? '–' : `${avg}%`}</strong><small>average score</small></div><div><strong>${mastered}</strong><small>mistakes mastered</small></div></div>
+        ${all.length ? `<div class="usage-nbs">${all.map(({ n, p, q }) => `<a class="usage-nb" href="#/nb/${n.id}" style="--nb:${colorHex(n.color)}"><span class="nb-icon">${esc(n.icon)}</span><span class="un-main"><strong>${esc(n.name)}</strong><span class="progress"><i style="width:${p.pct}%"></i></span></span><small>${p.total ? `${p.done}/${p.total} lessons` : 'No plan yet'}${q.avg === null ? '' : ` · ${q.avg}% avg`}</small></a>`).join('')}</div>` : '<p class="muted-copy">Create a notebook to see your progress here.</p>'}
+        ${notebooks.length ? '<p class="muted-copy usage-note">Want to share it? Each notebook has a printable <strong>Progress report</strong> in its sidebar.</p>' : ''}</section>`;
+  }
+  // Settings → Billing: the current plan and what a paid plan would add. Payments are not switched on yet.
+  function billingPanel() {
+    const free = [`${CHAT_DAILY_LIMIT} chat messages a day`, 'Unlimited notebooks, plans, and lessons', 'Quizzes, review, and flashcards', 'Progress reports'];
+    const pro = ['More chat messages every day', 'The deeper tutor model for every question', 'Priority when the tutor is busy', 'Support EduCator’s development'];
+    return `<section class="account-card" data-panel="billing"><div class="card-head"><h2>Your plan</h2><span class="plan-pill">Free · Early access</span></div>
+        <p class="muted-copy">EduCator is free while it’s being tested. You won’t be charged for anything.</p></section>
+      <div class="plan-grid" data-panel="billing">
+        <section class="plan-card current"><span class="eyebrow">Current plan</span><h3>Free</h3><p class="plan-price">$0</p><ul>${free.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><button type="button" class="btn btn-ghost" disabled>Your plan</button></section>
+        <section class="plan-card"><span class="eyebrow">Coming soon</span><h3>Pro</h3><p class="plan-price">Pricing to be announced</p><ul>${pro.map((f) => `<li>${esc(f)}</li>`).join('')}</ul><button type="button" class="btn btn-primary" data-action="pro-interest">I’m interested</button></section>
+      </div>
+      <section class="account-card" data-panel="billing"><h2>Payment method</h2><p class="muted-copy">No payment method needed. When paid plans open, you’ll be able to add one here securely; card details will never be stored by EduCator.</p></section>`;
+  }
+
   function viewAccount() {
     const prof = savedProfiles().find((x) => x.id === account.id) || account;
     const local = account.provider === 'local';
     el.view.innerHTML = `<div class="page account-page">
-      <header class="page-hero"><span class="eyebrow">Account &amp; preferences</span><div class="auth-who">${avatarHtml(account, 'lg')}<h1>${esc(account.name || 'You')}</h1></div>
-        <p class="lead">${local ? 'A profile saved on this device. Your tutor calls you ' + esc(firstName()) + '.' : `Signed in with Google${account.email ? ` as ${esc(account.email)}` : ''}.`}</p></header>
-      <section class="account-card" id="prefs"><h2>Preferences</h2>
+      <header class="page-hero settings-hero"><span class="eyebrow">Settings</span><div class="auth-who">${avatarHtml(account, 'lg')}<div><h1>${esc(account.name || 'You')}</h1>
+        <p class="lead">${local ? 'A profile saved on this device. Your tutor calls you ' + esc(firstName()) + '.' : `Signed in with Google${account.email ? ` as ${esc(account.email)}` : ''}.`}</p></div></div></header>
+      <nav class="settings-tabs" role="tablist" aria-label="Settings">${[['profile', 'Account', 'pencil'], ['preferences', 'Preferences', 'style'], ['usage', 'Usage & progress', 'plan'], ['billing', 'Billing', 'doc']].map(([k, label, icon]) => `<a role="tab" aria-selected="${route.tab === k}" class="settings-tab${route.tab === k ? ' active' : ''}" href="#/account/${k}">${ic(icon)}${esc(label)}</a>`).join('')}</nav>
+      <div class="settings-panels" data-tab="${route.tab || 'profile'}">
+      <section class="account-card" data-panel="preferences" id="prefs"><h2>Preferences</h2>
         <div class="pref-grid">
           <label class="pref"><span><strong>How your tutor explains</strong><small>Applies to every chat and lesson.</small></span>
             <select id="prefStyle">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}"${explainStyle() === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
           <label class="pref"><span><strong>Chat font</strong><small>“Extra clear” is easiest to read.</small></span>
             <select id="prefFont">${[['sans', 'Modern'], ['rounded', 'Rounded'], ['serif', 'Bookish'], ['readable', 'Extra clear']].map(([k, v]) => `<option value="${k}"${(localStorage.getItem(KEYS.font) || 'sans') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
         </div></section>
-      ${local ? `<section class="account-card"><h2>Change password</h2>
+      ${usagePanel()}
+      ${billingPanel()}
+      ${local ? `<section class="account-card" data-panel="profile"><h2>Change password</h2>
         <form class="auth-form" id="changePwForm">
           <input type="text" class="sr-only" autocomplete="username" value="${esc(account.name)}" tabindex="-1" aria-hidden="true">
           <label for="curPw">Current password</label><input id="curPw" type="password" autocomplete="current-password" required>
@@ -2743,15 +2780,15 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
           <p class="auth-error" id="chError" role="alert"></p>
           <button class="btn btn-primary" type="submit">Save new password</button>
         </form></section>
-      <section class="account-card"><h2>Recovery code</h2>
+      <section class="account-card" data-panel="profile"><h2>Recovery code</h2>
         <p class="muted-copy">${prof.rec ? 'You have a recovery code. Lost it? Make a new one; the old one stops working.' : 'You don\u2019t have a recovery code yet. Make one so you can reset your password if you forget it.'}</p>
         <form class="auth-form" id="newRcForm">
           <label for="rcPw">Current password</label><input id="rcPw" type="password" autocomplete="current-password" required>
           <p class="auth-error" id="rcError" role="alert"></p>
           <button class="btn btn-soft" type="submit">Make a new recovery code</button>
         </form><div id="rcShow"></div></section>`
-      : '<section class="account-card"><h2>Password</h2><p class="muted-copy">Your password is managed by your Google account. To change it, go to your Google Account settings.</p></section>'}
-      <section class="account-card"><h2>Your data</h2>
+      : '<section class="account-card" data-panel="profile"><h2>Password</h2><p class="muted-copy">Your password is managed by your Google account. To change it, go to your Google Account settings.</p></section>'}
+      <section class="account-card" data-panel="profile"><h2>Your data</h2>
         <p class="muted-copy">Your chats, notebooks, and progress are saved in this browser on this device, not on our servers. Clearing your browser data or switching devices means they won’t be there, so keep a backup.</p>
         <div class="data-actions">
           <button type="button" class="btn btn-soft" data-action="export-data">⬇ Download a backup</button>
@@ -2760,7 +2797,8 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
         </div>
         <input type="file" id="importFile" accept="application/json,.json" class="sr-only" tabindex="-1">
       </section>
-      <section class="account-card"><h2>Sign out</h2><p class="muted-copy">Your chats and notebooks stay saved on this device for when you come back.</p><button type="button" class="btn btn-ghost" data-action="sign-out">Sign out</button></section>
+      <section class="account-card" data-panel="profile"><h2>Sign out</h2><p class="muted-copy">Your chats and notebooks stay saved on this device for when you come back.</p><button type="button" class="btn btn-ghost" data-action="sign-out">Sign out</button></section>
+      </div>
       <p class="account-links"><a href="../../privacy.html">Privacy &amp; terms</a> · <a href="../../">EduCator home page</a></p>
     </div>`;
     $('#importFile').addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importData(f); });
