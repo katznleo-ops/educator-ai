@@ -46,7 +46,15 @@
   // Lessons are earned: a real back-and-forth with the tutor, then a passed lesson quiz.
   const MIN_LESSON_EXCHANGES = 8, READY_EXCHANGES = 6, PASS_RATIO = 0.7;
   const READY_TOKEN = '[[READY_FOR_QUIZ]]';
-  const stripReady = (t) => String(t || '').replace(/\n?\[\[TITLE:[^\]\n]*\]?\]?/gi, '').replace(/\n?\[\[READY[_A-Z]*\]?\]?\s*$/g, '').replace(/\[\[READY_FOR_QUIZ\]\]/g, '').replace(/\n?\[\[LESSON:?\s*\d*\]?\]?/g, '');
+  const stripReady = (t) => String(t || '').replace(/\n?\[\[TITLE:[^\]\n]*\]?\]?/gi, '').replace(/\n?\[\[READY[_A-Z]*\]?\]?\s*$/g, '').replace(/\[\[READY_FOR_QUIZ\]\]/g, '').replace(/\n?\[\[LESSON:?\s*\d*\]?\]?/g, '').replace(/\n?\[\[SUGGEST:?[A-Z_ ]*\]?\]?/gi, '');
+  // When the tutor recommends one of the app's tools, it tags the reply so the matching button appears under it.
+  const SUGGEST_LINE = 'When your reply recommends one of these app tools, add exactly one tag alone on the very last line so the app can show its button: [[SUGGEST:QUIZ]] (Quiz me), [[SUGGEST:REVIEW]] (warm-up of past mistakes), [[SUGGEST:FLASHCARDS]], [[SUGGEST:MATERIALS]] (uploading class materials), [[SUGGEST:NOTEBOOK]] (creating a notebook, general chats only), [[SUGGEST:HINTS]] (the Stuck? hint buttons). Only tag a tool you actually recommended in the reply.';
+  // How the tutor's last few replies opened, so it doesn't repeat itself ("Spot on!" every time).
+  function varietyLine(chat) {
+    const opens = (chat?.messages || []).filter((m) => m.role === 'assistant' && !m.error).slice(-4)
+      .map((m) => String(m.text || '').replace(/[#*_>`$]/g, '').trim().split(/(?<=[.!?])\s|\n/)[0].slice(0, 60)).filter(Boolean);
+    return opens.length ? `Your recent replies opened with: ${opens.map((o) => `"${o}"`).join('; ')}. Open this reply differently, and do not reuse those words or praise phrases.` : '';
+  }
   const KEYS_FEATURES = 'educator.features.v1';
   // Which tools the learner has tried, so the app can point out the ones they haven't.
   const featureUse = () => { const f = load(KEYS_FEATURES, {}); return f && typeof f === 'object' ? f : {}; };
@@ -136,7 +144,7 @@
   function learnerLine() {
     if (!account || !firstName()) return '';
     const grade = GRADES[account.grade];
-    return `The learner's name is ${firstName()}${grade ? ` (${grade})` : ''}. Address them by their first name now and then, in greetings, encouragement, and when checking in, but not in every message.`;
+    return `The learner's name is ${firstName()}${grade ? ` (${grade})` : ''}. Use their first name rarely: at most about once every four or five replies (a greeting, or a real breakthrough). Most replies should not include their name at all.`;
   }
   function saveProfiles(list) { try { localStorage.setItem(PROFILES_KEY, JSON.stringify(list.slice(0, 8))); } catch {} }
   const savedProfiles = () => { const p = load(PROFILES_KEY, []); return Array.isArray(p) ? p.filter((x) => x && x.id) : []; };
@@ -952,7 +960,7 @@
     let answer = null;
     try {
       const history = chat.messages.filter((m) => !m.error).slice(-30).map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', text: m.text, attachments: (m.attachments || []).map((f) => ({ name: f.name, type: f.type, data: f.data, size: f.size })) }));
-      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? [notebookContext(nb, chat), titleAsk].filter(Boolean).join('\n') : [titleAsk, learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.'].filter(Boolean).join('\n') }) });
+      const response = await fetch(API_URL, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client: DEVICE_ID, messages: history, stream: true, context: nb ? [notebookContext(nb, chat), SUGGEST_LINE, varietyLine(chat), titleAsk].filter(Boolean).join('\n') : [titleAsk, learnerLine(), styleLine(), 'This is a general chat in a study app. If the learner keeps working on one subject, suggest creating a notebook for it: a private study space with a diagnostic, a personalized learning plan, lessons, quizzes, and review. They can also use the "Stuck?" hint buttons, Listen, and Speak.', SUGGEST_LINE, varietyLine(chat)].filter(Boolean).join('\n') }) });
       if (!response.ok) { const data = await response.json().catch(() => ({})); if (data.chatLimit) { try { localStorage.setItem(chatCountKey(), JSON.stringify({ day: dayKey(), n: CHAT_DAILY_LIMIT })); } catch {} } throw new Error(data.error || `The service returned an error (${response.status}).`); }
       countChat();
       const add = (t) => { streaming.text += t; startReveal(); };
@@ -974,6 +982,7 @@
       if (streaming.text.includes(READY_TOKEN) && chat.lessonId) { chat.readyForQuiz = true; chat.readyAt = Date.now(); }
       const pointed = streaming.text.match(/\[\[LESSON:?\s*(\d+)\]\]/);
       if (pointed && nb?.plan && !chat.lessonId) { const l = nb.plan.lessons[Number(pointed[1]) - 1]; if (l) chat.lessonMatch = { lessonId: l.id, at: chat.messages.length + 1, by: 'tutor' }; }
+      chat.suggested = suggestionIn(streaming.text, chat);
       answer = { role: 'assistant', text: stripReady(streaming.text).trim() + (failure ? `\n\n_${failure}_` : '') + (streaming.stopped ? '\n\n_You stopped this answer._' : ''), attachments: [] };
       chat.messages.push(answer);
     } catch (error) {
@@ -1060,7 +1069,7 @@ If their question is covered by a lesson they have not finished, answer briefly,
     }
     lines.push(`Tools the learner has in this app (recommend the right one by name when it would help, and encourage them to use it): their lessons and lesson quizzes, "Quiz me" (a quiz adapted to their gaps), the Review tab (warm-ups of past mistakes and flashcards), uploading class materials, the progress report, the "Stuck?" hint buttons under your replies, Listen (read aloud), Speak (voice input), and the explanation-style setting.`);
     if (styleLine()) lines.push(styleLine());
-    return lines.join('\n').slice(0, 11500);
+    return lines.join('\n').slice(0, 10500);
   }
 
   // Models often write LaTeX inside JSON strings without doubling the backslash, so "\\frac" arrives as a
@@ -2067,7 +2076,8 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
   // One small Decisions check every few messages: is this going deep, and is there a lot to memorize?
   async function checkChatSignals(chat) {
     const n = chat.messages.filter((m) => m.role === 'user').length;
-    if (!decisionsOn || n < 2 || chat.lessonId || (chat.signals && n - chat.signals.n < 2)) return;
+    // Every 2 messages, in every chat (lesson chats get the short version).
+    if (!decisionsOn || n < 2 || n % 2 || chat.signals?.n === n) return;
     const nb = chat.notebookId ? findNb(chat.notebookId) : null;
     const due = nb ? dueMistakes(nb).slice(0, 8) : [];
     const q = {
@@ -2076,7 +2086,8 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
       mid_problem: { type: 'noul', instructions: 'Is the student in the middle of working through a problem or explanation right now, so that a suggestion to do something else would interrupt them?' },
       stuck: { type: 'noul', instructions: 'In their latest messages, is the student stuck, unsure how to start, or saying they do not understand?' }
     };
-    if (nb) {
+    if (chat.lessonId) { delete q.deep; delete q.memorize; }
+    else if (nb) {
       q.quiz_fit = { type: 'noul', instructions: 'Has the student practiced the ideas in this conversation and answered correctly on their own several times, so that a short quiz would now be a useful check of what stuck?' };
       q.materials_fit = { type: 'noul', instructions: 'Does the student mention their class, teacher, textbook, class notes, a worksheet, or homework from school?' };
       if (due.length) q.warmup_fit = { type: 'noul', instructions: `Is this conversation about the same ideas as any of these questions the student got wrong before?\n${due.map((m) => `- ${oneLine(m.question, 160)}`).join('\n')}` };
@@ -2092,13 +2103,43 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
   // stricter fallbacks without it), never while the student is mid-problem, and at most once every 4 messages.
   const MENTIONS_CLASS = /\b(my (class|teacher|textbook|notes|worksheet|homework)|in class|our teacher|syllabus|study guide)\b/i;
   const SOUNDS_STUCK = /(don'?t (get|know|understand)|confus|stuck|lost|no idea|i'?m not sure|what do you mean)/i;
+  // Which tool the tutor's reply recommended: its [[SUGGEST:…]] tag, or failing that, clear wording near the end.
+  const SUGGEST_IDS = { QUIZ: 'quiz', REVIEW: 'warmup', WARMUP: 'warmup', FLASHCARDS: 'cards', CARDS: 'cards', MATERIALS: 'materials', NOTEBOOK: 'notebook', HINTS: 'hints' };
+  function suggestionIn(raw, chat) {
+    const n = chat.messages.filter((m) => m.role === 'user').length;
+    const tag = String(raw || '').match(/\[\[SUGGEST:\s*([A-Z_]+)\s*\]\]/i);
+    let id = tag ? SUGGEST_IDS[tag[1].toUpperCase()] : '';
+    if (!id) {
+      const end = stripReady(raw).slice(-450);
+      if (/\b(quiz me|take (a|the) (short |quick )?quiz|try (a|the) quiz)\b/i.test(end)) id = 'quiz';
+      else if (/\b(warm-?up|review tab)\b/i.test(end)) id = 'warmup';
+      else if (/\bflash ?cards?\b/i.test(end)) id = 'cards';
+      else if (/\b(upload|add) (your |some )?(class )?(notes|materials|study guide|syllabus|worksheet)/i.test(end)) id = 'materials';
+      else if (/\b(create|make|start) a notebook\b/i.test(end)) id = 'notebook';
+      else if (/\b(hint buttons?|stuck\? (button|bar))\b/i.test(end)) id = 'hints';
+    }
+    return id ? { id, n } : null;
+  }
   function chooseTip(chat) {
     const nb = chat.notebookId ? findNb(chat.notebookId) : null, users = chat.messages.filter((m) => m.role === 'user'), n = users.length, seen = chat.tipsSeen || [];
     const sig = chat.signals || {}, known = (k) => typeof sig[k] === 'number';
     const lastUser = users[n - 1]?.text || '';
     const lastAnswer = chat.messages[chat.messages.length - 1];
-    if (known('midProblem') && sig.midProblem >= 0.6) return null; // don't interrupt
+    const asked = chat.suggested && chat.suggested.n === n ? chat.suggested.id : ''; // the tutor just recommended this
+    if (!asked && known('midProblem') && sig.midProblem >= 0.6) return null; // don't interrupt
     const tips = [];
+    const due = nb ? dueMistakes(nb).length : 0;
+    if (asked) {
+      const t = {
+        hints: { icon: ic('bulb'), text: '**Stuck?** The hint buttons below give a nudge, a bigger hint, or a similar example, without handing you the answer.', label: '', action: '' },
+        notebook: !nb && { icon: ic('book'), text: '**Go deeper with a notebook:** a quick diagnostic, a plan made for you, guided lessons, and quizzes.', label: 'Create a notebook', action: 'tip-notebook' },
+        quiz: nb && !chat.lessonId && { icon: ic('quiz'), text: '**Ready to check yourself?** A short quiz, adapted to your gaps.', label: 'Quiz me', action: 'quick-quiz' },
+        warmup: nb && due && { icon: ic('review'), text: `**Warm-up:** ${due === 1 ? 'a question' : `${due} questions`} you missed before, in about 5 minutes.`, label: 'Start warm-up', action: 'warmup' },
+        cards: nb && { icon: ic('cards'), text: '**Make flashcards** from what you’ve covered, for spare minutes.', label: 'Make flashcards', action: 'make-deck' },
+        materials: nb && { icon: ic('clip'), text: '**Following a class?** Upload your notes or study guide and your tutor will match your class.', label: 'Add materials', href: `#/nb/${nb?.id}/materials` }
+      }[asked];
+      if (t) return { ...t, id: `ask-${asked}`, urgent: true };
+    }
     // Stuck: point to the hint buttons (once), right when it is needed.
     const stuck = known('stuck') ? sig.stuck >= 0.6 : SOUNDS_STUCK.test(lastUser);
     if (stuck && !featureUse().hints && realAnswer(lastAnswer)) tips.push({ id: 'hints', icon: ic('bulb'), text: '**Stuck?** The hint buttons below give a nudge, a bigger hint, or a similar example, without handing you the answer.', label: '', action: '' });
@@ -2108,7 +2149,6 @@ Speak to me directly. Use $...$ only for real math.`, notebookContext(nb, chat))
     } else {
       const match = chat.lessonMatch && nb.plan?.lessons.find((l) => l.id === chat.lessonMatch.lessonId && !l.done);
       if (match) { const i = nb.plan.lessons.indexOf(match); tips.push({ id: `lesson-${match.id}`, icon: ic('book'), text: `**Lesson ${i + 1}: ${match.title}** covers this. Learn it properly there, with practice and a quiz at the end.`, label: lessonSession(nb, match.id) ? 'Continue the lesson' : 'Open the lesson', action: 'start-lesson', id: match.id, urgent: true }); }
-      const due = dueMistakes(nb).length;
       if (due && (known('warmupFit') ? sig.warmupFit >= 0.6 : n === 1)) tips.push({ id: 'warmup', icon: ic('review'), text: `**This connects to ${due === 1 ? 'a question' : `${due} questions`} you missed before.** A 5-minute warm-up locks it in.`, label: 'Start warm-up', action: 'warmup' });
       if (known('quizFit') ? sig.quizFit >= 0.65 && n >= 5 : n >= 8) tips.push({ id: 'quiz', icon: ic('quiz'), text: '**You’ve practiced this a lot.** A short quiz, adapted to your gaps, shows what really stuck.', label: 'Quiz me', action: 'quick-quiz' });
       if (flashcardsUseful(nb, chat)) tips.push({ id: 'cards', icon: ic('cards'), text: '**Make flashcards** from what you just finished, for spare minutes.', label: 'Make flashcards', action: 'make-deck' });
