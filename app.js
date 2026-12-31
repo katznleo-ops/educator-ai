@@ -125,7 +125,15 @@
   // chats, notebooks and activity are stored under their own keys, so people sharing a device stay separate.
   const ACCOUNT_KEY = 'educator.account.v1', PROFILES_KEY = 'educator.profiles.v1', OWNER_KEY = 'educator.dataOwner.v1';
   const AUTH_URL = API_URL.replace(/solve$/, 'auth');
-  let account = load(ACCOUNT_KEY, null);
+  // Signing in lasts for this visit only (this tab, until it is closed), so EduCator asks every time it is
+  // opened. Each person's chats, notebooks and settings stay saved on the device under their own keys.
+  const session = {
+    get() { try { return JSON.parse(sessionStorage.getItem(ACCOUNT_KEY)); } catch { return null; } },
+    set(v) { sessionStorage.setItem(ACCOUNT_KEY, JSON.stringify(v)); },
+    clear() { try { sessionStorage.removeItem(ACCOUNT_KEY); } catch {} }
+  };
+  try { localStorage.removeItem(ACCOUNT_KEY); } catch {} // older versions stayed signed in for good
+  let account = session.get();
   if (!account || typeof account !== 'object' || !account.id) account = null;
   const firstName = () => (account?.firstName || String(account?.name || '').trim().split(/\s+/)[0] || '').slice(0, 40);
   let freshProfile = false;
@@ -153,7 +161,7 @@
     const acct = { ...rest, signedInAt: Date.now(), justSignedIn: { method: rest.provider || 'local', isNew: !savedProfiles().some((p) => p.id === rest.id) } };
     const prev = savedProfiles().find((p) => p.id === acct.id) || {};
     const keepPw = pw || prev.pw || null, keepRec = rec || prev.rec || null;
-    try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(acct)); } catch { toast('This browser is blocking storage, so EduCator cannot remember you.'); return; }
+    try { session.set(acct); } catch { toast('This browser is blocking storage, so EduCator cannot sign you in.'); return; }
     saveProfiles([{ id: acct.id, provider: acct.provider, name: acct.name, firstName: acct.firstName || '', email: acct.email || '', picture: acct.picture || '', grade: acct.grade || '', ...(keepPw ? { pw: keepPw } : {}), ...(keepRec ? { rec: keepRec } : {}) }, ...savedProfiles().filter((p) => p.id !== acct.id)]);
     location.reload();
   }
@@ -193,7 +201,7 @@
     });
   }
   function signOut() {
-    try { localStorage.removeItem(ACCOUNT_KEY); } catch {}
+    session.clear();
     try { window.google?.accounts?.id?.disableAutoSelect(); } catch {}
     location.reload();
   }
@@ -1707,7 +1715,7 @@ Adapt it to me: put extra questions on my current gaps (${nb.profile.gaps.slice(
 
   function viewSessions(nb) {
     const sessions = nbChats(nb);
-    el.view.innerHTML = `<div class="page narrow">
+    el.view.innerHTML = `<div class="page narrow sessions-page">
       <header class="page-hero"><span class="eyebrow">Sessions</span><h1>Ask your <em>${esc(nb.name)}</em> tutor</h1><p class="lead">Sessions are private to this notebook. Your tutor knows your goal, plan, and quiz results.</p></header>
       ${composer('nb-new', `Start a new ${nb.name} session…`, { big: true })}
       <div class="card"><div class="card-head"><h3>All sessions</h3><span class="muted">${sessions.length}</span></div>
@@ -2893,7 +2901,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
     screen.innerHTML = `<div class="auth-card enter">
       <a class="brand" href="../../"><span class="brand-mark">E</span><span>Edu<span class="brand-accent">Cator</span></span></a>
       <h1>Welcome! Who's <em>studying</em> today?</h1>
-      <p class="lead">Sign in so your tutor knows who you are. Your chats and notebooks stay saved on this device.</p>
+      <p class="lead">Sign in each time you open EduCator. Your chats, notebooks and progress stay saved for you on this device.</p>
       ${local.length ? `<div class="auth-profiles"><span class="eyebrow">Continue as</span>${local.map((p) => `<button type="button" class="auth-profile" data-id="${esc(p.id)}">${avatarHtml(p)}<span>${esc(p.name)}</span><b aria-hidden="true">→</b></button>`).join('')}</div>` : ''}
       <div class="auth-google"><div id="gsiButton" class="gsi-slot"><span class="auth-loading">Loading Google sign-in…</span></div></div>
       <div class="auth-or"><span>or set up a profile</span></div>
@@ -3077,7 +3085,7 @@ Return JSON with exactly this shape: {"title": string (short name for this mater
   // A clean sans-serif by default; a font the learner picked in Preferences is kept.
   applyFont(localStorage.getItem('educator.fontChosen.v1') ? localStorage.getItem(KEYS.font) || 'sans' : 'sans');
   if (!account) { showLogin(); track('sign_in_shown'); return; }
-  if (account.justSignedIn) { track(account.justSignedIn.isNew ? 'signed_up' : 'signed_in', { method: account.justSignedIn.method }); delete account.justSignedIn; try { localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account)); } catch {} }
+  if (account.justSignedIn) { track(account.justSignedIn.isNew ? 'signed_up' : 'signed_in', { method: account.justSignedIn.method }); delete account.justSignedIn; try { session.set(account); } catch {} }
   renderAccountChip();
   // Find out whether decision checks are available, then catch up on sessions that ended without analysis.
   const wasOn = decisionsOn;
